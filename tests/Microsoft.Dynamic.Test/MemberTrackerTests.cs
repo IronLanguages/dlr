@@ -46,7 +46,7 @@ public class MemberTrackerTests {
         var bound = (RuntimeBoundMemberTracker)value;
         Assert.That(bound.BoundTo, Is.SameAs(method));
         Assert.That(bound.Instance, Is.SameAs(target));
-        Assert.That(bound.MemberType, Is.EqualTo(TrackerTypes.Bound));
+        Assert.That(bound.MemberType, Is.EqualTo(TrackerTypes.RuntimeBound));
         Assert.That(bound.Name, Is.EqualTo(nameof(Target.Add)));
         Assert.That(bound.DeclaringType, Is.EqualTo(typeof(Target)));
     }

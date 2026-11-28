@@ -30,7 +30,7 @@ namespace Microsoft.Scripting.Actions {
             Instance = instance;
         }
 
-        public override TrackerTypes MemberType => TrackerTypes.Bound;
+        public override TrackerTypes MemberType => TrackerTypes.RuntimeBound;
 
         public override Type? DeclaringType => BoundTo.DeclaringType;
 
