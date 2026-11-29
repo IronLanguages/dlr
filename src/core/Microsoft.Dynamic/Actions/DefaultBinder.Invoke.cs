@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -59,11 +61,11 @@ namespace Microsoft.Scripting.Actions {
         /// <param name="resolverFactory">Overload resolver factory.</param>
         /// <param name="errorSuggestion">The result should the object be uncallable.</param>
         /// <returns>A MetaObject representing the call or the error.</returns>
-        public DynamicMetaObject Call(CallSignature signature, DynamicMetaObject errorSuggestion, OverloadResolverFactory resolverFactory, DynamicMetaObject target, params DynamicMetaObject[] args) {
+        public DynamicMetaObject Call(CallSignature signature, DynamicMetaObject? errorSuggestion, OverloadResolverFactory resolverFactory, DynamicMetaObject target, params DynamicMetaObject[] args) {
             ContractUtils.RequiresNotNullItems(args, nameof(args));
             ContractUtils.RequiresNotNull(resolverFactory, nameof(resolverFactory));
 
-            TargetInfo targetInfo = GetTargetInfo(target, args);
+            TargetInfo? targetInfo = GetTargetInfo(target, args);
 
             if (targetInfo is not null) {
                 // we're calling a well-known MethodBase
@@ -115,9 +117,9 @@ namespace Microsoft.Scripting.Actions {
         /// If this object is a RuntimeBoundMemberTracker we bind to the methods with the bound instance.
         /// If the underlying type has defined an operator Call method we'll bind to that method.
         /// </summary>
-        private TargetInfo GetTargetInfo(DynamicMetaObject target, DynamicMetaObject[] args) {
+        private TargetInfo? GetTargetInfo(DynamicMetaObject target, DynamicMetaObject[] args) {
             Debug.Assert(target.HasValue);
-            object objTarget = target.Value;
+            object? objTarget = target.Value;
 
             return
                 TryGetDelegateTargets(target, args, objTarget as Delegate) ??
@@ -131,7 +133,7 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Binds to the methods in a method group.
         /// </summary>
-        private static TargetInfo TryGetMethodGroupTargets(DynamicMetaObject target, DynamicMetaObject[] args, MethodGroup mthgrp) {
+        private static TargetInfo? TryGetMethodGroupTargets(DynamicMetaObject target, DynamicMetaObject[] args, MethodGroup? mthgrp) {
             if (mthgrp is null)
                 return null;
 
@@ -148,7 +150,7 @@ namespace Microsoft.Scripting.Actions {
         /// 
         /// TODO: We should really only have either MemberGroup or MethodGroup, not both.
         /// </summary>
-        private static TargetInfo TryGetMemberGroupTargets(DynamicMetaObject target, DynamicMetaObject[] args, MemberGroup mg) {
+        private static TargetInfo? TryGetMemberGroupTargets(DynamicMetaObject target, DynamicMetaObject[] args, MemberGroup? mg) {
             if (mg is null)
                 return null;
 
@@ -167,7 +169,7 @@ namespace Microsoft.Scripting.Actions {
         /// Binds to the RuntimeBoundMemberTracker and uses the instance in the tracker and restricts
         /// based upon the object instance type.
         /// </summary>
-        private static TargetInfo TryGetBoundMemberTargets(DynamicMetaObject self, DynamicMetaObject[] args, RuntimeBoundMemberTracker bmt) {
+        private static TargetInfo? TryGetBoundMemberTargets(DynamicMetaObject self, DynamicMetaObject[] args, RuntimeBoundMemberTracker? bmt) {
             if (bmt is null) {
                 return null;
             }
@@ -177,9 +179,9 @@ namespace Microsoft.Scripting.Actions {
                 self,
                 args,
                 bmt.BoundTo,
-                Expression.Property(tracker, typeof(RuntimeBoundMemberTracker).GetDeclaredProperty(nameof(RuntimeBoundMemberTracker.BoundTo))),
+                Expression.Property(tracker, typeof(RuntimeBoundMemberTracker).GetDeclaredProperty(nameof(RuntimeBoundMemberTracker.BoundTo))!),
                 bmt.Instance,
-                Expression.Property(tracker, typeof(RuntimeBoundMemberTracker).GetDeclaredProperty(nameof(RuntimeBoundMemberTracker.Instance)))
+                Expression.Property(tracker, typeof(RuntimeBoundMemberTracker).GetDeclaredProperty(nameof(RuntimeBoundMemberTracker.Instance))!)
             );
         }
 
@@ -187,7 +189,7 @@ namespace Microsoft.Scripting.Actions {
         /// Binds to a BoundMemberTracker created over a run-time instance object with the obsolete constructor,
         /// in the same way as to a RuntimeBoundMemberTracker.
         /// </summary>
-        private static TargetInfo TryGetObsoleteBoundMemberTargets(DynamicMetaObject self, DynamicMetaObject[] args, BoundMemberTracker bmt) {
+        private static TargetInfo? TryGetObsoleteBoundMemberTargets(DynamicMetaObject self, DynamicMetaObject[] args, BoundMemberTracker? bmt) {
             if (bmt is null) {
                 return null;
             }
@@ -200,9 +202,9 @@ namespace Microsoft.Scripting.Actions {
                 self,
                 args,
                 bmt.BoundTo,
-                Expression.Property(tracker, typeof(BoundMemberTracker).GetDeclaredProperty(nameof(BoundMemberTracker.BoundTo))),
+                Expression.Property(tracker, typeof(BoundMemberTracker).GetDeclaredProperty(nameof(BoundMemberTracker.BoundTo))!),
                 bmt.ObjectInstance,
-                Expression.Property(tracker, typeof(BoundMemberTracker).GetDeclaredProperty(nameof(BoundMemberTracker.ObjectInstance)))
+                Expression.Property(tracker, typeof(BoundMemberTracker).GetDeclaredProperty(nameof(BoundMemberTracker.ObjectInstance))!)
             );
 #pragma warning restore CS0618
         }
@@ -212,12 +214,13 @@ namespace Microsoft.Scripting.Actions {
         ///
         /// The expressions read the bound member and the instance from the tracker that self evaluates to.
         /// </summary>
-        private static TargetInfo MakeBoundMemberTargets(DynamicMetaObject self, DynamicMetaObject[] args, MemberTracker boundTo, Expression boundToExpression, object instanceValue, Expression instanceExpression) {
+        private static TargetInfo MakeBoundMemberTargets(DynamicMetaObject self, DynamicMetaObject[] args, MemberTracker boundTo, Expression boundToExpression, object? instanceValue, Expression instanceExpression) {
             MethodBase[] targets;
+            Type declaringType = boundTo.DeclaringType ?? throw new InvalidOperationException("Expected a bound member declared on a type.");
 
             // instance is pulled from the tracker and restricted to the correct type.
             DynamicMetaObject instance = new DynamicMetaObject(
-                AstUtils.Convert(instanceExpression, boundTo.DeclaringType),
+                AstUtils.Convert(instanceExpression, declaringType),
                 self.Restrictions
             ).Restrict(CompilerHelpers.GetType(instanceValue));
 
@@ -243,9 +246,9 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Binds to the Invoke method on a delegate if this is a delegate type.
         /// </summary>
-        private static TargetInfo TryGetDelegateTargets(DynamicMetaObject target, DynamicMetaObject[] args, Delegate d) {
+        private static TargetInfo? TryGetDelegateTargets(DynamicMetaObject target, DynamicMetaObject[] args, Delegate? d) {
             if (d is not null) {
-                return new TargetInfo(target, args, d.GetType().GetMethod("Invoke"));
+                return new TargetInfo(target, args, d.GetType().GetMethod("Invoke")!); // every delegate type has Invoke
             }
             return null;
         }
@@ -253,7 +256,7 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Attempts to bind to an operator Call method.
         /// </summary>
-        private TargetInfo TryGetOperatorTargets(DynamicMetaObject self, DynamicMetaObject[] args, object target) {
+        private TargetInfo? TryGetOperatorTargets(DynamicMetaObject self, DynamicMetaObject[] args, object target) {
             Type targetType = CompilerHelpers.GetType(target);
 
             MemberGroup callMembers = GetMember(MemberRequestKind.Invoke, targetType, "Call");
@@ -282,7 +285,7 @@ namespace Microsoft.Scripting.Actions {
             return MakeError(
                 ErrorInfo.FromException(
                     Expression.New(
-                        typeof(ArgumentTypeException).GetConstructor(new Type[] { typeof(string) }),
+                        typeof(ArgumentTypeException).GetConstructor(new Type[] { typeof(string) })!, // ArgumentTypeException(string)
                         AstUtils.Constant(GetTypeName(type) + " is not callable")
                     )
                 ),
@@ -298,16 +301,16 @@ namespace Microsoft.Scripting.Actions {
         /// the methods that we'll be calling as well as any restrictions required to perform the call.
         /// </summary>
         private sealed class TargetInfo {
-            public readonly DynamicMetaObject Instance;
+            public readonly DynamicMetaObject? Instance;
             public readonly DynamicMetaObject[] Arguments;
             public readonly MethodBase[] Targets;
             public readonly BindingRestrictions Restrictions;
 
-            public TargetInfo(DynamicMetaObject instance, DynamicMetaObject[] arguments, params MethodBase[] args) :
+            public TargetInfo(DynamicMetaObject? instance, DynamicMetaObject[] arguments, params MethodBase[] args) :
                 this(instance, arguments, BindingRestrictions.Empty, args) {
             }
 
-            public TargetInfo(DynamicMetaObject instance, DynamicMetaObject[] arguments, BindingRestrictions restrictions, params MethodBase[] targets) {
+            public TargetInfo(DynamicMetaObject? instance, DynamicMetaObject[] arguments, BindingRestrictions restrictions, params MethodBase[] targets) {
                 Assert.NotNullItems(targets);
                 Assert.NotNull(restrictions);
 

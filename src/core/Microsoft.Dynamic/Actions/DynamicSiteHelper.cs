@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -20,11 +22,11 @@ namespace Microsoft.Scripting.Actions {
 
         private const int MaximumArity = 17;
 
-        private static Dictionary<ICollection<Type>, Type> _DelegateTypes;
+        private static Dictionary<ICollection<Type>, Type>? _DelegateTypes;
 
         // TODO: remove in favor of Expression.GetDelegateType
         public static Type MakeCallSiteDelegate(params Type[] types) {
-            Debug.Assert(types is not null);
+            Assert.NotNull(types);
             return MakeDelegate(types.AddFirst(typeof(CallSite)));
         }
 
@@ -32,7 +34,7 @@ namespace Microsoft.Scripting.Actions {
             return GetStandardDelegateType(types) ?? MakeCustomDelegate(types);
         }
 
-        public static Type GetStandardDelegateType(Type[] types) {
+        public static Type? GetStandardDelegateType(Type[] types) {
             ContractUtils.RequiresNotEmpty(types, nameof(types));
 
             // Can only used predefined delegates if we have no byref types and
@@ -41,7 +43,7 @@ namespace Microsoft.Scripting.Actions {
                 return null;
             }
 
-            Type result;
+            Type? result;
             if (types[types.Length - 1] == typeof(void)) {
                 result = GetActionType(RemoveLast(types));
             } else {
@@ -51,7 +53,7 @@ namespace Microsoft.Scripting.Actions {
             return result;
         }
 
-        private static Type GetFuncType(Type[] types) {
+        private static Type? GetFuncType(Type[] types) {
             switch (types.Length) {
                 #region Generated Delegate Microsoft Scripting Scripting Func Types
 
@@ -84,7 +86,7 @@ namespace Microsoft.Scripting.Actions {
             }
         }
 
-        private static Type GetActionType(Type[] types) {
+        private static Type? GetActionType(Type[] types) {
             switch (types.Length) {
                 case 0: return typeof(Action);
 
@@ -149,7 +151,7 @@ namespace Microsoft.Scripting.Actions {
             }
 
             bool found;
-            Type type;
+            Type? type;
 
             //
             // LOCK to retrieve the delegate type, if any
@@ -172,7 +174,7 @@ namespace Microsoft.Scripting.Actions {
             // LOCK to insert new delegate into the cache. If we already have one (racing threads), use the one from the cache
             //
             lock (_DelegateTypes) {
-                if (_DelegateTypes.TryGetValue(types, out Type conflict) && conflict is not null) {
+                if (_DelegateTypes.TryGetValue(types, out Type? conflict) && conflict is not null) {
                     type = conflict;
                 } else {
                     _DelegateTypes[types] = type;

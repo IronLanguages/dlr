@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Diagnostics;
 using System.Dynamic;
@@ -86,7 +88,7 @@ namespace Microsoft.Scripting.Actions {
         /// Provides a DynamicMetaObject that is to be used as the result if the member cannot be set.  If null then then a language
         /// specific error code is provided by ActionBinder.MakeMissingMemberErrorForAssign which can be overridden by the language.
         /// </param>
-        public DynamicMetaObject SetMember(string name, DynamicMetaObject target, DynamicMetaObject value, DynamicMetaObject errorSuggestion) {
+        public DynamicMetaObject SetMember(string name, DynamicMetaObject target, DynamicMetaObject value, DynamicMetaObject? errorSuggestion) {
             return SetMember(name, target, value, errorSuggestion, new DefaultOverloadResolverFactory(this));
         }
         
@@ -111,7 +113,7 @@ namespace Microsoft.Scripting.Actions {
         /// Provides a DynamicMetaObject that is to be used as the result if the member cannot be set.  If null then then a language
         /// specific error code is provided by ActionBinder.MakeMissingMemberErrorForAssign which can be overridden by the language.
         /// </param>
-        public DynamicMetaObject SetMember(string name, DynamicMetaObject target, DynamicMetaObject value, DynamicMetaObject errorSuggestion, OverloadResolverFactory resolverFactory) {
+        public DynamicMetaObject SetMember(string name, DynamicMetaObject target, DynamicMetaObject value, DynamicMetaObject? errorSuggestion, OverloadResolverFactory resolverFactory) {
             ContractUtils.RequiresNotNull(name, nameof(name));
             ContractUtils.RequiresNotNull(target, nameof(target));
             ContractUtils.RequiresNotNull(value, nameof(value));
@@ -125,16 +127,16 @@ namespace Microsoft.Scripting.Actions {
             );
         }
 
-        private DynamicMetaObject MakeSetMemberTarget(SetOrDeleteMemberInfo memInfo, DynamicMetaObject target, DynamicMetaObject value, DynamicMetaObject errorSuggestion) {
+        private DynamicMetaObject MakeSetMemberTarget(SetOrDeleteMemberInfo memInfo, DynamicMetaObject target, DynamicMetaObject value, DynamicMetaObject? errorSuggestion) {
             Type type = target.GetLimitType();
-            DynamicMetaObject self = target;
+            DynamicMetaObject? self = target;
             
             target = target.Restrict(target.GetLimitType());
 
             memInfo.Body.Restrictions = target.Restrictions;
 
             if (typeof(TypeTracker).IsAssignableFrom(type)) {
-                type = ((TypeTracker)target.Value).Type;
+                type = ((TypeTracker?)target.Value ?? throw new InvalidOperationException("Expected a TypeTracker value.")).Type;
                 self = null;
 
                 memInfo.Body.Restrictions = memInfo.Body.Restrictions.Merge(
@@ -147,7 +149,7 @@ namespace Microsoft.Scripting.Actions {
             return memInfo.Body.GetMetaObject(target, value);
         }
 
-        private void MakeSetMemberRule(SetOrDeleteMemberInfo memInfo, Type type, DynamicMetaObject self, DynamicMetaObject value, DynamicMetaObject errorSuggestion) {
+        private void MakeSetMemberRule(SetOrDeleteMemberInfo memInfo, Type type, DynamicMetaObject? self, DynamicMetaObject value, DynamicMetaObject? errorSuggestion) {
             if (MakeOperatorSetMemberBody(memInfo, self, value, type, "SetMember")) {
                 return;
             }
@@ -157,13 +159,14 @@ namespace Microsoft.Scripting.Actions {
 
             // if lookup failed try the strong-box type if available.
             if (self is not null && members.Count == 0 && typeof(IStrongBox).IsAssignableFrom(type)) {
-                self = new DynamicMetaObject(Expression.Field(AstUtils.Convert(self.Expression, type), type.GetInheritedFields("Value").First()), BindingRestrictions.Empty, ((IStrongBox)self.Value).Value);
+                IStrongBox strongBox = (IStrongBox?)self.Value ?? throw new InvalidOperationException("Expected an IStrongBox value.");
+                self = new DynamicMetaObject(Expression.Field(AstUtils.Convert(self.Expression, type), type.GetInheritedFields("Value").First()), BindingRestrictions.Empty, strongBox.Value!); // null is a valid value despite the annotation
                 type = type.GetGenericArguments()[0];
 
                 members = GetMember(MemberRequestKind.Set, type, memInfo.Name);
             }
 
-            TrackerTypes memberTypes = GetMemberType(members, out Expression error);
+            TrackerTypes memberTypes = GetMemberType(members, out Expression? error);
             if (error is null) {
                 switch (memberTypes) {
                     case TrackerTypes.Method:
@@ -206,26 +209,28 @@ namespace Microsoft.Scripting.Actions {
             }
         }
 
-        private void MakeGenericBody(SetOrDeleteMemberInfo memInfo, DynamicMetaObject instance, DynamicMetaObject target, Type instanceType, MemberTracker tracker, DynamicMetaObject errorSuggestion) {
+        private void MakeGenericBody(SetOrDeleteMemberInfo memInfo, DynamicMetaObject? instance, DynamicMetaObject target, Type instanceType, MemberTracker tracker, DynamicMetaObject? errorSuggestion) {
             if (instance is not null) {
                 tracker = tracker.BindToInstance(instance);
             }
 
-            DynamicMetaObject val = tracker.SetValue(memInfo.ResolutionFactory, this, instanceType, target, errorSuggestion);
+            DynamicMetaObject? val = tracker.SetValue(memInfo.ResolutionFactory, this, instanceType, target, errorSuggestion);
 
             if (val is not null) {
                 memInfo.Body.FinishCondition(val);
             } else {
+                ErrorInfo ei = tracker.GetError(this, instanceType)
+                    ?? throw new InvalidOperationException($"The member tracker '{tracker.Name}' produced neither a value nor an error.");
                 memInfo.Body.FinishError(
-                    MakeError(tracker.GetError(this, instanceType), typeof(object))
+                    MakeError(ei, typeof(object))
                 );
             }
         }
 
-        private void MakePropertyRule(SetOrDeleteMemberInfo memInfo, DynamicMetaObject instance, DynamicMetaObject target, Type targetType, MemberGroup properties, DynamicMetaObject errorSuggestion) {
+        private void MakePropertyRule(SetOrDeleteMemberInfo memInfo, DynamicMetaObject? instance, DynamicMetaObject target, Type targetType, MemberGroup properties, DynamicMetaObject? errorSuggestion) {
             PropertyTracker info = (PropertyTracker)properties[0];
 
-            MethodInfo setter = info.GetSetMethod(true);
+            MethodInfo? setter = info.GetSetMethod(true);
 
             // Allow access to protected getters TODO: this should go, it supports IronPython semantics.
             if (setter is not null && !setter.IsPublic && !setter.IsProtected()) {
@@ -245,12 +250,13 @@ namespace Microsoft.Scripting.Actions {
 
             if (setter is not null) {
                 if (info.IsStatic != (instance is null)) {
+                    // TODO: Unresolved — instance is null if an instance property is assigned through the type, but the base implementation expects a static property and non-null parameters
                     memInfo.Body.FinishError(
                         errorSuggestion ?? MakeError(
                             MakeStaticPropertyInstanceAccessError(
                                 info,
                                 true,
-                                instance,
+                                instance!,
                                 target
                             ), 
                             typeof(object)
@@ -267,7 +273,7 @@ namespace Microsoft.Scripting.Actions {
                     memInfo.Body.FinishCondition(
                         MakeGenericPropertyExpression(memInfo)
                     );
-                } else if (setter.IsPublic && !setter.DeclaringType.IsValueType) {
+                } else if (setter.IsPublic && setter.DeclaringType is { IsValueType: false }) {
                     if (instance is null) {
                         memInfo.Body.FinishCondition(
                             Expression.Block(
@@ -297,7 +303,7 @@ namespace Microsoft.Scripting.Actions {
                         MakeReturnValue(
                             Expression.Call(
                                 AstUtils.Constant(((ReflectedPropertyTracker)info).Property), // TODO: Private binding on extension properties
-                                typeof(PropertyInfo).GetMethod(nameof(PropertyInfo.SetValue), new Type[] { typeof(object), typeof(object), typeof(object[]) }),
+                                typeof(PropertyInfo).GetMethod(nameof(PropertyInfo.SetValue), new Type[] { typeof(object), typeof(object), typeof(object[]) })!,
                                 instance is null ? AstUtils.Constant(null) : AstUtils.Convert(instance.Expression, typeof(object)),
                                 AstUtils.Convert(
                                     ConvertExpression(
@@ -323,19 +329,20 @@ namespace Microsoft.Scripting.Actions {
             }
         }
 
-        private void MakeFieldRule(SetOrDeleteMemberInfo memInfo, DynamicMetaObject instance, DynamicMetaObject target, Type targetType, MemberGroup fields, DynamicMetaObject errorSuggestion) {
+        private void MakeFieldRule(SetOrDeleteMemberInfo memInfo, DynamicMetaObject? instance, DynamicMetaObject target, Type targetType, MemberGroup fields, DynamicMetaObject? errorSuggestion) {
             FieldTracker field = (FieldTracker)fields[0];
+            Type? declaringType = field.DeclaringType;
 
             // TODO: Tmp variable for target
-            if (instance is not null && field.DeclaringType.IsGenericType && field.DeclaringType.GetGenericTypeDefinition() == typeof(StrongBox<>)) {
+            if (instance is not null && declaringType is { IsGenericType: true } && declaringType.GetGenericTypeDefinition() == typeof(StrongBox<>)) {
                 // work around a CLR bug where we can't access generic fields from dynamic methods.
-                Type[] generic = field.DeclaringType.GetGenericArguments();
+                Type[] generic = declaringType.GetGenericArguments();
                 memInfo.Body.FinishCondition(
                     MakeReturnValue(
                         Expression.Assign(
                             Expression.Field(
-                                AstUtils.Convert(instance.Expression, field.DeclaringType),
-                                field.DeclaringType.GetDeclaredField("Value")
+                                AstUtils.Convert(instance.Expression, declaringType),
+                                declaringType.GetDeclaredField(nameof(StrongBox<object>.Value))!
                             ),
                             AstUtils.Convert(target.Expression, generic[0])
                         ),
@@ -349,26 +356,26 @@ namespace Microsoft.Scripting.Actions {
                         typeof(object)
                     )
                 );
-            } else if (field.IsStatic && targetType != field.DeclaringType) {
+            } else if (field.IsStatic && targetType != declaringType) {
                 memInfo.Body.FinishError(
                     errorSuggestion ?? MakeError(
                         MakeStaticAssignFromDerivedTypeError(targetType, instance, field, target, memInfo.ResolutionFactory), 
                         typeof(object)
                     )
                 );
-            } else if (field.DeclaringType.IsValueType && !field.IsStatic) {
+            } else if (declaringType is { IsValueType: true } && !field.IsStatic) {
                 memInfo.Body.FinishError(
                     errorSuggestion ?? MakeError(
                         MakeSetValueTypeFieldError(field, instance, target),
                         typeof(object)
                     )
                 );
-            } else if (field.IsPublic && field.DeclaringType.IsVisible) {
+            } else if (field.IsPublic && declaringType is { IsVisible: true }) {
                 if (!field.IsStatic && instance is null) {
                     memInfo.Body.FinishError(
                         Expression.Throw(
                             Expression.New(
-                                typeof(ArgumentException).GetConstructor(new[] { typeof(string) }),
+                                typeof(ArgumentException).GetConstructor(new[] { typeof(string) })!, // ArgumentException(string)
                                 AstUtils.Constant("assignment to instance field w/o instance")
                             ),
                             typeof(object)
@@ -382,7 +389,7 @@ namespace Microsoft.Scripting.Actions {
                                 Expression.Field(
                                     field.IsStatic ?
                                         null :
-                                        AstUtils.Convert(instance.Expression, field.DeclaringType),
+                                        AstUtils.Convert(instance!.Expression, declaringType), // not null for an instance field, checked above
                                     field.Field
                                 ),
                                 ConvertExpression(target.Expression, field.FieldType, ConversionResultKind.ExplicitCast, memInfo.ResolutionFactory)
@@ -398,8 +405,8 @@ namespace Microsoft.Scripting.Actions {
                     MakeReturnValue(
                         Expression.Call(
                             AstUtils.Convert(AstUtils.Constant(field.Field), typeof(FieldInfo)),
-                            typeof(FieldInfo).GetMethod(nameof(FieldInfo.SetValue), new Type[] { typeof(object), typeof(object) }),
-                            field.IsStatic ?
+                            typeof(FieldInfo).GetMethod(nameof(FieldInfo.SetValue), new Type[] { typeof(object), typeof(object) })!,
+                            field.IsStatic || instance is null ?
                                 AstUtils.Constant(null) :
                                 (Expression)AstUtils.Convert(instance.Expression, typeof(object)),
                             AstUtils.Convert(target.Expression, typeof(object))
@@ -428,9 +435,9 @@ namespace Microsoft.Scripting.Actions {
         }
 
         /// <summary> if a member-injector is defined-on or registered-for this type call it </summary>
-        private bool MakeOperatorSetMemberBody(SetOrDeleteMemberInfo memInfo, DynamicMetaObject self, DynamicMetaObject target, Type type, string name) {
+        private bool MakeOperatorSetMemberBody(SetOrDeleteMemberInfo memInfo, DynamicMetaObject? self, DynamicMetaObject target, Type type, string name) {
             if (self is not null) {
-                MethodInfo setMem = GetMethod(type, name);
+                MethodInfo? setMem = GetMethod(type, name);
                 if (setMem is not null) {
                     ParameterExpression tmp = Expression.Variable(target.Expression.Type, "setValue");
                     memInfo.Body.AddVariable(tmp);
@@ -463,7 +470,7 @@ namespace Microsoft.Scripting.Actions {
 
         private static Expression MakeGenericPropertyExpression(SetOrDeleteMemberInfo memInfo) {
             return Expression.New(
-                typeof(MemberAccessException).GetConstructor(new[] { typeof(string) }),
+                typeof(MemberAccessException).GetConstructor(new[] { typeof(string) })!, // MemberAccessException(string)
                 AstUtils.Constant(memInfo.Name)
             );
         }

@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 
@@ -161,6 +162,8 @@ namespace Microsoft.Scripting.Actions.Calls {
         /// Returns true if the binding was succesful, false if it failed.
         /// This is an alias for BindingTarget.Result == BindingResult.Success.
         /// </summary>
-        public bool Success => Result == BindingResult.Success;
+        [MemberNotNullWhen(true, nameof(MethodCandidate))]
+        [MemberNotNullWhen(true, nameof(RestrictedArguments))]
+        public bool Success => Result == BindingResult.Success && MethodCandidate is not null && RestrictedArguments is not null;
     }
 }

@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Dynamic;
@@ -54,16 +56,17 @@ namespace Microsoft.Scripting.Actions {
                     return ErrorInfo.FromValueNoError(
                         Expression.Call(
                             AstUtils.Convert(AstUtils.Constant(ft.Field), typeof(FieldInfo)),
-                            typeof(FieldInfo).GetMethod(nameof(FieldInfo.GetValue)),
+                            typeof(FieldInfo).GetMethod(nameof(FieldInfo.GetValue))!,
                             AstUtils.Convert(instance.Expression, typeof(object))
                         )
                     );
                 case TrackerTypes.Property:
                     PropertyTracker pt = (PropertyTracker)member;
+                    MethodInfo getter = pt.GetGetMethod(true) ?? throw new ArgumentException("Expected a property with a getter.", nameof(member));
+                    DynamicMetaObject getterCall = MemberTracker.FromMemberInfo(getter).Call(resolverFactory, this, instance)
+                        ?? throw new InvalidOperationException("The method tracker of the property getter produced no call.");
 
-                    return ErrorInfo.FromValueNoError(
-                        MemberTracker.FromMemberInfo(pt.GetGetMethod(true)).Call(resolverFactory, this, instance).Expression
-                    );
+                    return ErrorInfo.FromValueNoError(getterCall.Expression);
                 default:
                     throw new InvalidOperationException();
             }
@@ -76,19 +79,19 @@ namespace Microsoft.Scripting.Actions {
         public virtual ErrorInfo MakeReadOnlyMemberError(Type type, string name) {
             return ErrorInfo.FromException(
                 Expression.New(
-                    typeof(MissingMemberException).GetConstructor(new[] { typeof(string) }),
+                    typeof(MissingMemberException).GetConstructor(new[] { typeof(string) })!, // MissingMemberException(string)
                     AstUtils.Constant(name)
                 )
             );
         }
 
-        public virtual ErrorInfo MakeEventValidation(MemberGroup members, DynamicMetaObject eventObject, DynamicMetaObject value, OverloadResolverFactory resolverFactory) {
+        public virtual ErrorInfo MakeEventValidation(MemberGroup members, DynamicMetaObject? eventObject, DynamicMetaObject value, OverloadResolverFactory resolverFactory) {
             EventTracker ev = (EventTracker)members[0];
 
             // handles in place addition of events - this validates the user did the right thing.
             return ErrorInfo.FromValueNoError(
                 Expression.Call(
-                    typeof(BinderOps).GetMethod(nameof(BinderOps.SetEvent)),
+                    typeof(BinderOps).GetMethod(nameof(BinderOps.SetEvent))!,
                     AstUtils.Constant(ev),
                     value.Expression
                 )
@@ -123,14 +126,14 @@ namespace Microsoft.Scripting.Actions {
 
             return Expression.Throw(
                 Expression.New(
-                    typeof(AmbiguousMatchException).GetConstructor(new Type[] { typeof(string) }),
+                    typeof(AmbiguousMatchException).GetConstructor(new Type[] { typeof(string) })!, // AmbiguousMatchException(string)
                     AstUtils.Constant(sb.ToString())
                 ),
                 typeof(object)
             );
         }
 
-        public TrackerTypes GetMemberType(MemberGroup members, out Expression error) {
+        public TrackerTypes GetMemberType(MemberGroup members, out Expression? error) {
             error = null;
             TrackerTypes memberType = TrackerTypes.All;
             for (int i = 0; i < members.Count; i++) {
@@ -146,19 +149,19 @@ namespace Microsoft.Scripting.Actions {
             return memberType;
         }
 
-        public MethodInfo GetMethod(Type type, string name) {
+        public MethodInfo? GetMethod(Type type, string name) {
             // declaring type takes precedence
-            MethodInfo mi = GetSpecialNameMethod(type, name);
+            MethodInfo? mi = GetSpecialNameMethod(type, name);
             if (mi is not null) {
                 return mi;
             }
 
             // then search extension types.
-            Type curType = type;
+            Type? curType = type;
             do {
                 IList<Type> extTypes = GetExtensionTypes(curType);
                 foreach (Type t in extTypes) {
-                    MethodInfo next = GetSpecialNameMethod(t, name);
+                    MethodInfo? next = GetSpecialNameMethod(t, name);
                     if (next is not null) {
                         if (mi is not null) {
                             throw AmbiguousMatch(type, name);
@@ -178,8 +181,8 @@ namespace Microsoft.Scripting.Actions {
             return null;
         }
         
-        private static MethodInfo GetSpecialNameMethod(Type type, string name) {
-            MethodInfo res = null;
+        private static MethodInfo? GetSpecialNameMethod(Type type, string name) {
+            MethodInfo? res = null;
             
             foreach (MethodInfo candidate in type.GetInheritedMethods(name).WithBindingFlags(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)) {
                 if (candidate.IsSpecialName) {

@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Dynamic;
@@ -22,7 +24,7 @@ namespace Microsoft.Scripting.Actions {
         private readonly List<Expression> _conditions = new();
         private readonly List<Expression> _bodies = new();
         private readonly List<ParameterExpression> _variables = new();
-        private Expression _body;
+        private Expression? _body;
         private bool _isError;
         private BindingRestrictions _restrictions = BindingRestrictions.Empty;
 

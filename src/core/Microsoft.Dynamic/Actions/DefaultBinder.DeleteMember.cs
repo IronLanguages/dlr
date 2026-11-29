@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Dynamic;
 using System.Reflection;
@@ -23,7 +25,7 @@ namespace Microsoft.Scripting.Actions {
             return DeleteMember(name, target, resolutionFactory, null);
         }
 
-        public DynamicMetaObject DeleteMember(string name, DynamicMetaObject target, OverloadResolverFactory resolutionFactory, DynamicMetaObject errorSuggestion) {
+        public DynamicMetaObject DeleteMember(string name, DynamicMetaObject target, OverloadResolverFactory resolutionFactory, DynamicMetaObject? errorSuggestion) {
             ContractUtils.RequiresNotNull(name, nameof(name));
             ContractUtils.RequiresNotNull(target, nameof(target));
 
@@ -37,17 +39,17 @@ namespace Microsoft.Scripting.Actions {
             );
         }
 
-        private DynamicMetaObject MakeDeleteMemberTarget(SetOrDeleteMemberInfo delInfo, DynamicMetaObject target, DynamicMetaObject errorSuggestion) {
+        private DynamicMetaObject MakeDeleteMemberTarget(SetOrDeleteMemberInfo delInfo, DynamicMetaObject target, DynamicMetaObject? errorSuggestion) {
             Type type = target.GetLimitType();
             BindingRestrictions restrictions = target.Restrictions;
-            DynamicMetaObject self = target;
+            DynamicMetaObject? self = target;
 
             if (typeof(TypeTracker).IsAssignableFrom(type)) {
                 restrictions = restrictions.Merge(
                     BindingRestrictions.GetInstanceRestriction(target.Expression, target.Value)
                 );
 
-                type = ((TypeTracker)target.Value).Type;
+                type = ((TypeTracker?)target.Value ?? throw new InvalidOperationException("Expected a TypeTracker value.")).Type;
                 self = null;
             }
 
@@ -57,7 +59,7 @@ namespace Microsoft.Scripting.Actions {
                 MemberGroup group = GetMember(MemberRequestKind.Delete, type, delInfo.Name);
                 if (group.Count != 0) {
                     if (group[0].MemberType == TrackerTypes.Property) {
-                        MethodInfo del = ((PropertyTracker)group[0]).GetDeleteMethod(PrivateBinding);
+                        MethodInfo? del = ((PropertyTracker)group[0]).GetDeleteMethod(PrivateBinding);
                         if (del is not null) {
                             MakePropertyDeleteStatement(delInfo, self, del);
                             return delInfo.Body.GetMetaObject(target);
@@ -76,14 +78,14 @@ namespace Microsoft.Scripting.Actions {
         private static Type GetDeclaringMemberType(MemberGroup group) {
             Type t = typeof(object);
             foreach (MemberTracker mt in group) {
-                if (t.IsAssignableFrom(mt.DeclaringType)) {
-                    t = mt.DeclaringType;
+                if (mt.DeclaringType is { } declaringType && t.IsAssignableFrom(declaringType)) {
+                    t = declaringType;
                 }
             }
             return t;
         }
 
-        private void MakePropertyDeleteStatement(SetOrDeleteMemberInfo delInfo, DynamicMetaObject instance, MethodInfo delete) {
+        private void MakePropertyDeleteStatement(SetOrDeleteMemberInfo delInfo, DynamicMetaObject? instance, MethodInfo delete) {
             delInfo.Body.FinishCondition(
                 instance is null ? 
                     MakeCallExpression(delInfo.ResolutionFactory, delete) :
@@ -93,7 +95,7 @@ namespace Microsoft.Scripting.Actions {
 
         /// <summary> if a member-injector is defined-on or registered-for this type call it </summary>
         private bool MakeOperatorDeleteMemberBody(SetOrDeleteMemberInfo delInfo, DynamicMetaObject instance, Type type, string name) {
-            MethodInfo delMem = GetMethod(type, name);
+            MethodInfo? delMem = GetMethod(type, name);
 
             if (delMem is not null) {
                 DynamicMetaObject call = MakeCallExpression(delInfo.ResolutionFactory, delMem, instance, new DynamicMetaObject(AstUtils.Constant(delInfo.Name), BindingRestrictions.Empty, delInfo.Name));

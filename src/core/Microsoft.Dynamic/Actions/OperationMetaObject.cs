@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Dynamic;
 using System.Linq.Expressions;
@@ -14,8 +16,8 @@ namespace Microsoft.Scripting.Actions {
             : base(expression, restrictions) {
         }
 
-        public OperationMetaObject(Expression expression, BindingRestrictions restrictions, object value)
-            : base(expression, restrictions, value) {
+        public OperationMetaObject(Expression expression, BindingRestrictions restrictions, object? value)
+            : base(expression, restrictions, value!) { // null is a valid value despite the annotation
         }
 
         [Obsolete("Use ExtensionBinaryOperationBinder or ExtensionUnaryOperationBinder")]
