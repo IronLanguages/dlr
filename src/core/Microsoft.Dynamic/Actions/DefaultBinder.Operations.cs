@@ -106,8 +106,23 @@ namespace Microsoft.Scripting.Actions {
             );
         }
 
+        /// <summary>
+        ///   Builds a meta-object that evaluates to the call signatures of the target.
+        /// </summary>
+        /// <remarks>
+        ///   <para>
+        ///     The meta-object evaluates to an array with one string for each method that a call on the target binds to,
+        ///     as reported by <see cref="CompilerHelpers.GetMethodTargets"/>. Each string lists the parameters
+        ///     of the method, separated by commas, as a type name followed by a parameter name,
+        ///     for example <c>Int32 count, String name</c>. The array is empty if no such methods are known.
+        ///   </para>
+        ///   <para>
+        ///     The meta-object is restricted to the run-time type of the target. A language can use it to implement
+        ///     <see cref="LanguageContext.GetCallSignatures"/>.
+        ///   </para>
+        /// </remarks>
         public DynamicMetaObject GetCallSignatures(DynamicMetaObject target) {
-            return MakeCallSignatureResult(CompilerHelpers.GetMethodTargets(target.LimitType), target);
+            return MakeCallSignatureResult(CompilerHelpers.GetMethodTargetsFromType(target.GetLimitType(), target.Value), target);
         }
 
         public DynamicMetaObject GetIsCallable(DynamicMetaObject target) {

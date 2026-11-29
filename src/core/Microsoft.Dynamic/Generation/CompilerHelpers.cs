@@ -517,17 +517,39 @@ namespace Microsoft.Scripting.Generation {
 
         #endregion
 
+        /// <summary>
+        ///   Gets the methods that a call on the given object binds to.
+        /// </summary>
+        /// <remarks>
+        ///   For a delegate, this is its <c>Invoke</c> method. For any other object, these are the special-name
+        ///   <c>Call</c> methods, declared or inherited by the type of the object, that make the object callable.
+        ///   The array is empty if the type has none, as is the case for <see langword="null"/>.
+        /// </remarks>
         public static MethodBase[]? GetMethodTargets(object? obj) {
-            Type t = CompilerHelpers.GetType(obj);
+            return GetMethodTargetsFromType(CompilerHelpers.GetType(obj), obj);
+        }
 
+        /// <summary>
+        ///   Gets the methods that a call on an object of the given type binds to.
+        /// </summary>
+        /// <remarks>
+        ///   <para>
+        ///     <paramref name="obj"/> is the object of type <paramref name="t"/>, if it is available. It is needed for
+        ///     a <see cref="MethodGroup"/>, <see cref="MemberGroup"/>, <see cref="RuntimeBoundMemberTracker"/>,
+        ///     or <see cref="BoundMemberTracker"/>, whose methods depend on the object, not only on its type.
+        ///   </para>
+        ///   <para>
+        ///     TODO: Currently, the methods of these objects are not resolved; for them the result is <see langword="null"/>.
+        ///   </para>
+        /// </remarks>
+        internal static MethodBase[]? GetMethodTargetsFromType(Type t, object? obj) {
             if (typeof(Delegate).IsAssignableFrom(t)) {
                 MethodInfo mi = t.GetMethod("Invoke")!; // delegate types have an Invoke method
                 return new MethodBase[] { mi };
             }
 
             if (typeof(RuntimeBoundMemberTracker).IsAssignableFrom(t)) {
-                RuntimeBoundMemberTracker bmt = (RuntimeBoundMemberTracker)obj!; // t is the type of obj, so obj is not null
-                if (bmt.BoundTo.MemberType == TrackerTypes.Method) {
+                if (obj is RuntimeBoundMemberTracker bmt && bmt.BoundTo.MemberType == TrackerTypes.Method) {
                 }
             } else if (typeof(BoundMemberTracker).IsAssignableFrom(t)) {
                 // created over a run-time instance object with the obsolete constructor
