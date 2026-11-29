@@ -381,12 +381,17 @@ namespace Microsoft.Scripting.Actions {
         /// 
         /// Alternatlely a language can expose MemberTracker's directly.
         /// </summary>
+        /// <remarks>
+        /// A <see cref="BoundMemberTracker"/> bound to a <see cref="DynamicMetaObject"/> is returned as
+        /// a <see cref="RuntimeBoundMemberTracker"/> bound to the run-time value of that meta-object.
+        /// Any other tracker is returned as is, including a <see cref="BoundMemberTracker"/> created with
+        /// the obsolete constructor, which is already bound to a run-time instance object.
+        /// </remarks>
         /// <param name="memberTracker">The member which is being returned to the user.</param>
         /// <param name="type">The type which the memberTrack was accessed from</param>
         /// <returns></returns>
         public virtual DynamicMetaObject ReturnMemberTracker(Type type, MemberTracker memberTracker) {
-            if (memberTracker is BoundMemberTracker bmt) {
-                DynamicMetaObject instance = bmt.Instance ?? throw new InvalidOperationException("The tracker is bound to an object instance, not to a DynamicMetaObject.");
+            if (memberTracker is BoundMemberTracker { Instance: { } instance } bmt) {
                 return new DynamicMetaObject(
                     Expression.New(
                         typeof(RuntimeBoundMemberTracker).GetConstructor(new[] { typeof(MemberTracker), typeof(object) })!, // RuntimeBoundMemberTracker(MemberTracker, object)
