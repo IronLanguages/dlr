@@ -247,6 +247,27 @@ namespace Microsoft.Scripting.Actions {
             );
         }
 
+        /// <summary>
+        ///   Creates an ErrorInfo object when an instance property is assigned through its type, without an instance.
+        /// </summary>
+        /// <remarks>
+        ///   The default behavior is to throw an exception indicating that the instance property can only be assigned to
+        ///   through an instance. Languages can override this to customize the exception or its message.
+        ///   This is the counterpart of <see cref="MakeStaticPropertyInstanceAccessError(PropertyTracker, bool, IList{DynamicMetaObject})"/>.
+        /// </remarks>
+        /// <param name="tracker">The instance property being assigned through its type.</param>
+        public virtual ErrorInfo MakeInstancePropertyAssignmentFromTypeError(PropertyTracker tracker) {
+            ContractUtils.RequiresNotNull(tracker, nameof(tracker));
+            ContractUtils.Requires(!tracker.IsStatic, nameof(tracker), Strings.ExpectedInstanceProperty);
+
+            return ErrorInfo.FromException(
+                Expression.New(
+                    typeof(MissingMemberException).GetConstructor(new[] { typeof(string) })!, // MissingMemberException(string)
+                    AstUtils.Constant(Strings.InstanceAssignmentFromTypeError(tracker.Name, tracker.DeclaringType.Name))
+                )
+            );
+        }
+
         public virtual ErrorInfo MakeSetValueTypeFieldError(FieldTracker field, DynamicMetaObject? instance, DynamicMetaObject value) {
             return ErrorInfo.FromException(
                 Expression.Throw(

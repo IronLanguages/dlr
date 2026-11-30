@@ -249,16 +249,24 @@ namespace Microsoft.Scripting.Actions {
             }
 
             if (setter is not null) {
-                if (info.IsStatic != (instance is null)) {
-                    // TODO: Unresolved — instance is null if an instance property is assigned through the type, but the base implementation expects a static property and non-null parameters
+                if (info.IsStatic && instance is not null) {
+                    // static property assigned through an instance
                     memInfo.Body.FinishError(
                         errorSuggestion ?? MakeError(
                             MakeStaticPropertyInstanceAccessError(
                                 info,
                                 true,
-                                instance!,
+                                instance,
                                 target
                             ), 
+                            typeof(object)
+                        )
+                    );
+                } else if (!info.IsStatic && instance is null) {
+                    // instance property assigned through the type
+                    memInfo.Body.FinishError(
+                        errorSuggestion ?? MakeError(
+                            MakeInstancePropertyAssignmentFromTypeError(info),
                             typeof(object)
                         )
                     );
