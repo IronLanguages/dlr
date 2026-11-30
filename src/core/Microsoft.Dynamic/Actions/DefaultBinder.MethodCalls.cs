@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -41,7 +43,7 @@ namespace Microsoft.Scripting.Actions {
         /// <param name="targets">The methods to be called</param>
         /// <param name="name">The name of the method or null to use the name from targets.</param>
         /// <returns>A meta object which results from the call.</returns>
-        public DynamicMetaObject CallMethod(DefaultOverloadResolver resolver, IList<MethodBase> targets, string name) {
+        public DynamicMetaObject CallMethod(DefaultOverloadResolver resolver, IList<MethodBase> targets, string? name) {
             return CallMethod(resolver, targets, BindingRestrictions.Empty, name);
         }
 
@@ -71,7 +73,7 @@ namespace Microsoft.Scripting.Actions {
         /// <param name="restrictions">Additional restrictions which should be applied to the resulting MetaObject.</param>
         /// <param name="name">The name of the method or null to use the name from targets.</param>
         /// <returns>A meta object which results from the call.</returns>
-        public DynamicMetaObject CallMethod(DefaultOverloadResolver resolver, IList<MethodBase> targets, BindingRestrictions restrictions, string name) {
+        public DynamicMetaObject CallMethod(DefaultOverloadResolver resolver, IList<MethodBase> targets, BindingRestrictions restrictions, string? name) {
             return CallMethod(
                 resolver,
                 targets,
@@ -95,7 +97,7 @@ namespace Microsoft.Scripting.Actions {
         /// <param name="target">The resulting binding target which can be used for producing error information.</param>
         /// <param name="name">The name of the method or null to use the name from targets.</param>
         /// <returns>A meta object which results from the call.</returns>
-        public DynamicMetaObject CallMethod(DefaultOverloadResolver resolver, IList<MethodBase> targets, BindingRestrictions restrictions, string name, 
+        public DynamicMetaObject CallMethod(DefaultOverloadResolver resolver, IList<MethodBase> targets, BindingRestrictions restrictions, string? name,
             NarrowingLevel minLevel, NarrowingLevel maxLevel, out BindingTarget target) {
             ContractUtils.RequiresNotNull(resolver, nameof(resolver));
             ContractUtils.RequiresNotNullItems(targets, nameof(targets));
@@ -120,7 +122,7 @@ namespace Microsoft.Scripting.Actions {
         }
 
         internal static string GetTargetName(IList<MethodBase> targets) {
-            return targets[0].IsConstructor ? targets[0].DeclaringType.Name : targets[0].Name;
+            return targets[0].IsConstructor ? targets[0].DeclaringType!.Name : targets[0].Name; // constructors are always declared on a type
         }
 
         // TODO: revisit
@@ -198,7 +200,7 @@ namespace Microsoft.Scripting.Actions {
                     Expression.Equal(
                         Expression.Property(
                             Expression.Convert(splattee.Expression, typeof(IList<object>)),
-                            typeof(ICollection<object>).GetDeclaredProperty("Count")
+                            typeof(ICollection<object>).GetDeclaredProperty(nameof(ICollection<object>.Count))!
                         ),
                         AstUtils.Constant(list.Count)
                     )
@@ -214,7 +216,7 @@ namespace Microsoft.Scripting.Actions {
                                     splattee.Expression,
                                     typeof(IList<object>)
                                 ),
-                                typeof(IList<object>).GetMethod("get_Item"),
+                                typeof(IList<object>).GetMethod("get_Item")!, // IList<T> indexer getter
                                 AstUtils.Constant(i)
                             ),
                             CompilerHelpers.GetType(list[i])
@@ -231,13 +233,13 @@ namespace Microsoft.Scripting.Actions {
         /// tests on the individual keys of the dictionary to ensure they have the same names.
         /// </summary>
         private static BindingRestrictions MakeParamsDictionaryTest(IList<DynamicMetaObject> args, bool testTypes) {
-            IDictionary dict = (IDictionary)args[args.Count - 1].Value;
+            IDictionary dict = (IDictionary?)args[args.Count - 1].Value ?? throw new InvalidOperationException("Dictionary argument is null.");
             IDictionaryEnumerator dictEnum = dict.GetEnumerator();
 
             // verify the dictionary has the same count and arguments.
 
             string[] names = new string[dict.Count];
-            Type[] types = testTypes ? new Type[dict.Count] : null;
+            Type[]? types = testTypes ? new Type[dict.Count] : null;
             int index = 0;
             while (dictEnum.MoveNext()) {
                 if (dictEnum.Entry.Key is string name) {
@@ -256,7 +258,7 @@ namespace Microsoft.Scripting.Actions {
                 Expression.AndAlso(
                     Expression.TypeIs(args[args.Count - 1].Expression, typeof(IDictionary)),
                     Expression.Call(
-                        typeof(BinderOps).GetMethod(nameof(BinderOps.CheckDictionaryMembers)),
+                        typeof(BinderOps).GetMethod(nameof(BinderOps.CheckDictionaryMembers))!,
                         Expression.Convert(args[args.Count - 1].Expression, typeof(IDictionary)),
                         AstUtils.Constant(names),
                         testTypes ? AstUtils.Constant(types) : AstUtils.Constant(null, typeof(Type[]))

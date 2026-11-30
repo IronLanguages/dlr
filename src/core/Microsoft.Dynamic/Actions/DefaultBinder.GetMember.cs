@@ -2,7 +2,10 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Dynamic;
 using System.Linq;
 using System.Linq.Expressions;
@@ -104,7 +107,7 @@ namespace Microsoft.Scripting.Actions {
         /// returned from a standard DLR GetMemberBinder.  The language is responsible for performing any boxing
         /// so that it has an opportunity to perform custom boxing.
         /// </returns>
-        public DynamicMetaObject GetMember(string name, DynamicMetaObject target, OverloadResolverFactory resolverFactory, bool isNoThrow, DynamicMetaObject errorSuggestion) {
+        public DynamicMetaObject GetMember(string name, DynamicMetaObject target, OverloadResolverFactory resolverFactory, bool isNoThrow, DynamicMetaObject? errorSuggestion) {
             ContractUtils.RequiresNotNull(name, nameof(name));
             ContractUtils.RequiresNotNull(target, nameof(target));
             ContractUtils.RequiresNotNull(resolverFactory, nameof(resolverFactory));
@@ -145,7 +148,7 @@ namespace Microsoft.Scripting.Actions {
         /// returned from a standard DLR GetMemberBinder.  The language is responsible for performing any boxing
         /// so that it has an opportunity to perform custom boxing.
         /// </returns>
-        public DynamicMetaObject GetMember(string name, DynamicMetaObject target, bool isNoThrow, DynamicMetaObject errorSuggestion) {
+        public DynamicMetaObject GetMember(string name, DynamicMetaObject target, bool isNoThrow, DynamicMetaObject? errorSuggestion) {
             ContractUtils.RequiresNotNull(name, nameof(name));
             ContractUtils.RequiresNotNull(target, nameof(target));
 
@@ -163,7 +166,7 @@ namespace Microsoft.Scripting.Actions {
         private DynamicMetaObject MakeGetMemberTarget(GetMemberInfo getMemInfo, DynamicMetaObject target) {
             Type targetType = target.GetLimitType();
             BindingRestrictions restrictions = target.Restrictions;
-            DynamicMetaObject self = target;
+            DynamicMetaObject? self = target;
             target = target.Restrict(target.GetLimitType());
 
             // Specially recognized types: TypeTracker, NamespaceTracker, and StrongBox.  
@@ -174,11 +177,12 @@ namespace Microsoft.Scripting.Actions {
                     BindingRestrictions.GetInstanceRestriction(target.Expression, target.Value)
                 );
 
-                if (target.Value is not TypeGroup tg || tg.TryGetNonGenericType(out Type _)) {
-                    members = GetMember(MemberRequestKind.Get, ((TypeTracker)target.Value).Type, getMemInfo.Name);
+                if (target.Value is not TypeGroup tg || tg.TryGetNonGenericType(out Type? _)) {
+                    TypeTracker typeTracker = (TypeTracker?)target.Value ?? throw new InvalidOperationException("Expected a TypeTracker value.");
+                    members = GetMember(MemberRequestKind.Get, typeTracker.Type, getMemInfo.Name);
                     if (members.Count > 0) {
                         // we have a member that's on the type associated w/ the tracker, return that...
-                        targetType = ((TypeTracker)target.Value).Type;
+                        targetType = typeTracker.Type;
                         self = null;
                     }
                 }
@@ -193,7 +197,7 @@ namespace Microsoft.Scripting.Actions {
                 if (typeof(TypeTracker).IsAssignableFrom(targetType)) {
                     // Throws an exception if we don't have a non-generic type, and if we do report an error now.  This matches
                     // the rule version of the default binder but should probably be removed long term.
-                    EnsureTrackerRepresentsNonGenericType((TypeTracker)target.Value);
+                    EnsureTrackerRepresentsNonGenericType((TypeTracker?)target.Value ?? throw new InvalidOperationException("Expected a TypeTracker value."));
                 } else if (targetType.IsInterface) {
                     // all interfaces have object members
                     targetType = typeof(object);
@@ -201,14 +205,15 @@ namespace Microsoft.Scripting.Actions {
                 }
             }
 
-            DynamicMetaObject propSelf = self;
+            DynamicMetaObject? propSelf = self;
             // if lookup failed try the strong-box type if available.
             if (members.Count == 0 && typeof(IStrongBox).IsAssignableFrom(targetType) && propSelf is not null) {
+                IStrongBox strongBox = (IStrongBox?)propSelf.Value ?? throw new InvalidOperationException("Expected an IStrongBox value.");
                 // properties/fields need the direct value, methods hold onto the strong box.
                 propSelf = new DynamicMetaObject(
                     Expression.Field(AstUtils.Convert(propSelf.Expression, targetType), targetType.GetInheritedFields("Value").First()),
                     propSelf.Restrictions,
-                    ((IStrongBox)propSelf.Value).Value
+                    strongBox.Value! // null is a valid value despite the annotation
                 );
 
                 targetType = targetType.GetGenericArguments()[0];
@@ -231,12 +236,12 @@ namespace Microsoft.Scripting.Actions {
             return tracker.Type;
         }
 
-        private void MakeBodyHelper(GetMemberInfo getMemInfo, DynamicMetaObject self, DynamicMetaObject propSelf, Type targetType, MemberGroup members) {
-            if (self is not null) {
+        private void MakeBodyHelper(GetMemberInfo getMemInfo, DynamicMetaObject? self, DynamicMetaObject? propSelf, Type targetType, MemberGroup members) {
+            if (propSelf is not null) { // null exactly when self is null
                 MakeOperatorGetMemberBody(getMemInfo, propSelf, targetType, "GetCustomMember");
             }
 
-            TrackerTypes memberType = GetMemberType(members, out Expression error);
+            TrackerTypes memberType = GetMemberType(members, out Expression? error);
 
             if (error is null) {
                 MakeSuccessfulMemberAccess(getMemInfo, self, propSelf, targetType, members, memberType);
@@ -245,7 +250,7 @@ namespace Microsoft.Scripting.Actions {
             }
         }
 
-        private void MakeSuccessfulMemberAccess(GetMemberInfo getMemInfo, DynamicMetaObject self, DynamicMetaObject propSelf, Type selfType, MemberGroup members, TrackerTypes memberType) {
+        private void MakeSuccessfulMemberAccess(GetMemberInfo getMemInfo, DynamicMetaObject? self, DynamicMetaObject? propSelf, Type selfType, MemberGroup members, TrackerTypes memberType) {
             switch (memberType) {
                 case TrackerTypes.TypeGroup:
                 case TrackerTypes.Type:
@@ -253,7 +258,9 @@ namespace Microsoft.Scripting.Actions {
                     break;
                 case TrackerTypes.Method:
                     // turn into a MethodGroup                    
-                    MakeGenericBodyWorker(getMemInfo, selfType, ReflectionCache.GetMethodGroup(getMemInfo.Name, members), self);
+                    MethodGroup methodGroup = ReflectionCache.GetMethodGroup(getMemInfo.Name, members)
+                        ?? throw new InvalidOperationException("Expected at least one method.");
+                    MakeGenericBodyWorker(getMemInfo, selfType, methodGroup, self);
                     break;
                 case TrackerTypes.Event:
                 case TrackerTypes.Field:
@@ -264,7 +271,7 @@ namespace Microsoft.Scripting.Actions {
                     break;
                 case TrackerTypes.All:
                     // no members were found
-                    if (self is not null) {
+                    if (propSelf is not null) { // null exactly when self is null
                         MakeOperatorGetMemberBody(getMemInfo, propSelf, selfType, "GetBoundMember");
                     }
 
@@ -275,22 +282,22 @@ namespace Microsoft.Scripting.Actions {
             }
         }
 
-        private void MakeGenericBody(GetMemberInfo getMemInfo, Type instanceType, MemberGroup members, DynamicMetaObject instance) {
+        private void MakeGenericBody(GetMemberInfo getMemInfo, Type instanceType, MemberGroup members, DynamicMetaObject? instance) {
             MemberTracker bestMember = members[0];
             if (members.Count > 1) {
                 // if we were given multiple members pick the member closest to the type...                
-                Type bestMemberDeclaringType = members[0].DeclaringType;
+                Type? bestMemberDeclaringType = members[0].DeclaringType;
 
                 for (int i = 1; i < members.Count; i++) {
-                    MemberTracker mt = members[i];
-                    if (!IsTrackerApplicableForType(instanceType, mt)) {
+                    Type? declaringType = members[i].DeclaringType;
+                    if (!IsDeclaringTypeApplicableForType(instanceType, declaringType)) {
                         continue;
                     }
 
-                    if (members[i].DeclaringType.IsSubclassOf(bestMemberDeclaringType) ||
-                        !IsTrackerApplicableForType(instanceType, bestMember)) {
+                    if (!IsDeclaringTypeApplicableForType(instanceType, bestMemberDeclaringType) ||
+                        declaringType.IsSubclassOf(bestMemberDeclaringType)) {
                         bestMember = members[i];
-                        bestMemberDeclaringType = members[i].DeclaringType;
+                        bestMemberDeclaringType = declaringType;
                     }
                 }
             }
@@ -298,8 +305,8 @@ namespace Microsoft.Scripting.Actions {
             MakeGenericBodyWorker(getMemInfo, instanceType, bestMember, instance);
         }
 
-        private static bool IsTrackerApplicableForType(Type type, MemberTracker mt) {
-            return mt.DeclaringType == type || type.IsSubclassOf(mt.DeclaringType);
+        private static bool IsDeclaringTypeApplicableForType(Type type, [NotNullWhen(true)] Type? declaringType) {
+            return declaringType is not null && (declaringType == type || type.IsSubclassOf(declaringType));
         }
 
         private void MakeTypeBody(GetMemberInfo getMemInfo, Type instanceType, MemberGroup members) {
@@ -308,20 +315,24 @@ namespace Microsoft.Scripting.Actions {
                 typeTracker = TypeGroup.UpdateTypeEntity(typeTracker, (TypeTracker)members[i]);
             }
 
-            getMemInfo.Body.FinishCondition(typeTracker.GetValue(getMemInfo.ResolutionFactory, this, instanceType));
+            getMemInfo.Body.FinishCondition(
+                typeTracker.GetValue(getMemInfo.ResolutionFactory, this, instanceType)
+                    ?? throw new InvalidOperationException($"The type tracker '{typeTracker.Name}' produced no value.")
+            );
         }
 
-        private void MakeGenericBodyWorker(GetMemberInfo getMemInfo, Type instanceType, MemberTracker tracker, DynamicMetaObject instance) {
+        private void MakeGenericBodyWorker(GetMemberInfo getMemInfo, Type instanceType, MemberTracker tracker, DynamicMetaObject? instance) {
             if (instance is not null) {
                 tracker = tracker.BindToInstance(instance);
             }
 
-            DynamicMetaObject val = tracker.GetValue(getMemInfo.ResolutionFactory, this, instanceType);
+            DynamicMetaObject? val = tracker.GetValue(getMemInfo.ResolutionFactory, this, instanceType);
 
             if (val is not null) {
                 getMemInfo.Body.FinishCondition(val);
             } else {
-                ErrorInfo ei = tracker.GetError(this, instanceType);
+                ErrorInfo ei = tracker.GetError(this, instanceType)
+                    ?? throw new InvalidOperationException($"The member tracker '{tracker.Name}' produced neither a value nor an error.");
                 if (ei.Kind != ErrorInfoKind.Success && getMemInfo.IsNoThrow) {
                     getMemInfo.Body.FinishError(MakeOperationFailed());
                 } else {
@@ -332,7 +343,7 @@ namespace Microsoft.Scripting.Actions {
 
         /// <summary> if a member-injector is defined-on or registered-for this type call it </summary>
         private void MakeOperatorGetMemberBody(GetMemberInfo getMemInfo, DynamicMetaObject instance, Type instanceType, string name) {
-            MethodInfo getMem = GetMethod(instanceType, name);
+            MethodInfo? getMem = GetMethod(instanceType, name);
             if (getMem is not null) {
                 ParameterExpression tmp = Expression.Variable(typeof(object), "getVal");
                 getMemInfo.Body.AddVariable(tmp);
@@ -347,7 +358,7 @@ namespace Microsoft.Scripting.Actions {
                                 new DynamicMetaObject(
                                     Expression.Convert(instance.Expression, instanceType),
                                     instance.Restrictions,
-                                    instance.Value
+                                    instance.Value! // null is a valid value despite the annotation
                                 ),
                                 new DynamicMetaObject(
                                     Expression.Constant(getMemInfo.Name),
@@ -356,14 +367,14 @@ namespace Microsoft.Scripting.Actions {
                                 )
                             ).Expression
                         ),
-                        Expression.Field(null, typeof(OperationFailed).GetDeclaredField("Value"))
+                        MakeOperationFailed()
                     ),
                     tmp
                 );
             }
         }
 
-        private void MakeMissingMemberRuleForGet(GetMemberInfo getMemInfo, DynamicMetaObject self, Type type) {
+        private void MakeMissingMemberRuleForGet(GetMemberInfo getMemInfo, DynamicMetaObject? self, Type type) {
             if (getMemInfo.ErrorSuggestion is not null) {
                 getMemInfo.Body.FinishError(getMemInfo.ErrorSuggestion.Expression);
             } else if (getMemInfo.IsNoThrow) {
@@ -376,7 +387,7 @@ namespace Microsoft.Scripting.Actions {
         }
 
         private static MemberExpression MakeOperationFailed() {
-            return Expression.Field(null, typeof(OperationFailed).GetDeclaredField("Value"));
+            return Expression.Field(null, typeof(OperationFailed).GetDeclaredField(nameof(OperationFailed.Value))!);
         }
 
         /// <summary>
@@ -387,9 +398,9 @@ namespace Microsoft.Scripting.Actions {
             public readonly OverloadResolverFactory ResolutionFactory;
             public readonly bool IsNoThrow;
             public readonly ConditionalBuilder Body = new();
-            public readonly DynamicMetaObject ErrorSuggestion;
+            public readonly DynamicMetaObject? ErrorSuggestion;
 
-            public GetMemberInfo(string name, OverloadResolverFactory resolutionFactory, bool noThrow, DynamicMetaObject errorSuggestion) {
+            public GetMemberInfo(string name, OverloadResolverFactory resolutionFactory, bool noThrow, DynamicMetaObject? errorSuggestion) {
                 Name = name;
                 ResolutionFactory = resolutionFactory;
                 IsNoThrow = noThrow;

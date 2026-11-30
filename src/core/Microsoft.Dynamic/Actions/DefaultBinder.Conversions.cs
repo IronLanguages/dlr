@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Dynamic;
 using System.Linq;
@@ -25,7 +27,7 @@ namespace Microsoft.Scripting.Actions {
             return ConvertTo(toType, kind, arg, resolverFactory, null);
         }
 
-        public DynamicMetaObject ConvertTo(Type toType, ConversionResultKind kind, DynamicMetaObject arg, OverloadResolverFactory resolverFactory, DynamicMetaObject errorSuggestion) {
+        public DynamicMetaObject ConvertTo(Type toType, ConversionResultKind kind, DynamicMetaObject arg, OverloadResolverFactory resolverFactory, DynamicMetaObject? errorSuggestion) {
             ContractUtils.RequiresNotNull(toType, nameof(toType));
             ContractUtils.RequiresNotNull(arg, nameof(arg));
 
@@ -58,7 +60,7 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Checks if the conversion is to object and produces a target if it is.
         /// </summary>
-        private static DynamicMetaObject TryConvertToObject(Type toType, Type knownType, DynamicMetaObject arg, BindingRestrictions restrictions) {
+        private static DynamicMetaObject? TryConvertToObject(Type toType, Type knownType, DynamicMetaObject arg, BindingRestrictions restrictions) {
             if (toType == typeof(object)) {
                 if (knownType.IsValueType) {
                     return MakeBoxingTarget(arg, restrictions);
@@ -72,7 +74,7 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Checks if any conversions are available and if so builds the target for that conversion.
         /// </summary>
-        private DynamicMetaObject TryAllConversions(OverloadResolverFactory factory, Type toType, ConversionResultKind kind, Type knownType, BindingRestrictions restrictions, DynamicMetaObject arg) {
+        private DynamicMetaObject? TryAllConversions(OverloadResolverFactory factory, Type toType, ConversionResultKind kind, Type knownType, BindingRestrictions restrictions, DynamicMetaObject arg) {
             return
                 TryAssignableConversion(toType, knownType, restrictions, arg) ??                // known type -> known type
                 TryExtensibleConversion(toType, knownType, restrictions, arg) ??                // Extensible<T> -> Extensible<T>.Value
@@ -85,7 +87,7 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Checks if the conversion can be handled by a simple cast.
         /// </summary>
-        private static DynamicMetaObject TryAssignableConversion(Type toType, Type type, BindingRestrictions restrictions, DynamicMetaObject arg) {
+        private static DynamicMetaObject? TryAssignableConversion(Type toType, Type type, BindingRestrictions restrictions, DynamicMetaObject arg) {
             if (toType.IsAssignableFrom(type) ||
                 (type == typeof(DynamicNull) && (toType.IsClass || toType.IsInterface))) {
                 // MakeSimpleConversionTarget handles the ConversionResultKind check
@@ -98,10 +100,10 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Checks if the conversion can be handled by calling a user-defined conversion method.
         /// </summary>
-        private DynamicMetaObject TryUserDefinedConversion(ConversionResultKind kind, Type toType, Type type, BindingRestrictions restrictions, DynamicMetaObject arg) {
+        private DynamicMetaObject? TryUserDefinedConversion(ConversionResultKind kind, Type toType, Type type, BindingRestrictions restrictions, DynamicMetaObject arg) {
             Type fromType = GetUnderlyingType(type);
 
-            DynamicMetaObject res =
+            DynamicMetaObject? res =
                    TryOneConversion(kind, toType, type, fromType, "op_Implicit", true, restrictions, arg) ??
                    TryOneConversion(kind, toType, type, fromType, "ConvertTo" + toType.Name, true, restrictions, arg);
 
@@ -120,9 +122,9 @@ namespace Microsoft.Scripting.Actions {
         /// Helper that checkes both types to see if either one defines the specified conversion
         /// method.
         /// </summary>
-        private DynamicMetaObject TryOneConversion(ConversionResultKind kind, Type toType, Type type, Type fromType, string methodName, bool isImplicit, BindingRestrictions restrictions, DynamicMetaObject arg) {
+        private DynamicMetaObject? TryOneConversion(ConversionResultKind kind, Type toType, Type type, Type fromType, string methodName, bool isImplicit, BindingRestrictions restrictions, DynamicMetaObject arg) {
             MemberGroup conversions = GetMember(MemberRequestKind.Convert, fromType, methodName);
-            DynamicMetaObject res = TryUserDefinedConversion(kind, toType, type, conversions, isImplicit, restrictions, arg);
+            DynamicMetaObject? res = TryUserDefinedConversion(kind, toType, type, conversions, isImplicit, restrictions, arg);
             if (res is not null) {
                 return res;
             }
@@ -136,7 +138,7 @@ namespace Microsoft.Scripting.Actions {
         /// Checks if any of the members of the MemberGroup provide the applicable conversion and 
         /// if so uses it to build a conversion rule.
         /// </summary>
-        private static DynamicMetaObject TryUserDefinedConversion(ConversionResultKind kind, Type toType, Type type, MemberGroup conversions, bool isImplicit, BindingRestrictions restrictions, DynamicMetaObject arg) {
+        private static DynamicMetaObject? TryUserDefinedConversion(ConversionResultKind kind, Type toType, Type type, MemberGroup conversions, bool isImplicit, BindingRestrictions restrictions, DynamicMetaObject arg) {
             Type checkType = GetUnderlyingType(type);
 
             foreach (MemberTracker mt in conversions) {
@@ -167,7 +169,7 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Checks if the conversion is to applicable by extracting the value from Extensible of T.
         /// </summary>
-        private static DynamicMetaObject TryExtensibleConversion(Type toType, Type type, BindingRestrictions restrictions, DynamicMetaObject arg) {
+        private static DynamicMetaObject? TryExtensibleConversion(Type toType, Type type, BindingRestrictions restrictions, DynamicMetaObject arg) {
             Type extensibleType = typeof(Extensible<>).MakeGenericType(toType);
             if (extensibleType.IsAssignableFrom(type)) {
                 return MakeExtensibleTarget(extensibleType, restrictions, arg);
@@ -178,7 +180,7 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Checks if there's an implicit numeric conversion for primitive data types.
         /// </summary>
-        private static DynamicMetaObject TryImplicitNumericConversion(Type toType, Type type, BindingRestrictions restrictions, DynamicMetaObject arg) {
+        private static DynamicMetaObject? TryImplicitNumericConversion(Type toType, Type type, BindingRestrictions restrictions, DynamicMetaObject arg) {
             Type checkType = type;
             if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Extensible<>)) {
                 checkType = type.GetGenericArguments()[0];
@@ -204,7 +206,7 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Checks if there's a conversion to/from Nullable of T.
         /// </summary>
-        private DynamicMetaObject TryNullableConversion(OverloadResolverFactory factory, Type toType, ConversionResultKind kind, Type knownType, BindingRestrictions restrictions, DynamicMetaObject arg) {
+        private DynamicMetaObject? TryNullableConversion(OverloadResolverFactory factory, Type toType, ConversionResultKind kind, Type knownType, BindingRestrictions restrictions, DynamicMetaObject arg) {
             if (toType.IsGenericType && toType.GetGenericTypeDefinition() == typeof(Nullable<>)) {
                 if (knownType == typeof(DynamicNull)) {
                     // null -> Nullable<T>
@@ -229,7 +231,7 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Checks to see if there's a conversion of null to a reference type
         /// </summary>
-        private static DynamicMetaObject TryNullConversion(Type toType, Type knownType, BindingRestrictions restrictions) {
+        private static DynamicMetaObject? TryNullConversion(Type toType, Type knownType, BindingRestrictions restrictions) {
             if (knownType == typeof(DynamicNull) && !toType.IsValueType) {
                 return MakeNullTarget(toType, restrictions);
             }
@@ -389,7 +391,7 @@ namespace Microsoft.Scripting.Actions {
         /// </summary>
         private static DynamicMetaObject MakeNullToNullableOfTTarget(Type toType, BindingRestrictions restrictions) {
             return new DynamicMetaObject(
-                Expression.Call(typeof(ScriptingRuntimeHelpers).GetMethod(nameof(ScriptingRuntimeHelpers.CreateInstance)).MakeGenericMethod(toType)),
+                Expression.Call(typeof(ScriptingRuntimeHelpers).GetMethod(nameof(ScriptingRuntimeHelpers.CreateInstance))!.MakeGenericMethod(toType)),
                 restrictions
             );
         }
@@ -401,7 +403,7 @@ namespace Microsoft.Scripting.Actions {
             // T -> Nullable<T>
             return new DynamicMetaObject(
                 Expression.New(
-                    toType.GetConstructor(new Type[] { knownType }),
+                    toType.GetConstructor(new Type[] { knownType })!, // Nullable<T>(T)
                     AstUtils.Convert(arg.Expression, knownType)
                 ),
                 restrictions
@@ -421,7 +423,7 @@ namespace Microsoft.Scripting.Actions {
 
                 return new DynamicMetaObject(
                     Expression.New(
-                        toType.GetConstructor(new Type[] { valueType }),
+                        toType.GetConstructor(new Type[] { valueType })!, // Nullable<T>(T)
                         conversion
                     ),
                     restrictions
@@ -440,7 +442,7 @@ namespace Microsoft.Scripting.Actions {
                                 AstUtils.Constant(null)
                             ),
                             Expression.New(
-                                toType.GetConstructor(new Type[] { valueType }),
+                                toType.GetConstructor(new Type[] { valueType })!, // Nullable<T>(T)
                                 Expression.Convert(
                                     tmp,
                                     valueType
@@ -483,7 +485,7 @@ namespace Microsoft.Scripting.Actions {
         /// This is used to treat extensible types the same as their underlying types.
         /// </summary>
         private static Type GetUnderlyingType(Type fromType) {
-            Type curType = fromType;
+            Type? curType = fromType;
             do {
                 if (curType.IsGenericType && curType.GetGenericTypeDefinition() == typeof(Extensible<>)) {
                     fromType = curType.GetGenericArguments()[0];

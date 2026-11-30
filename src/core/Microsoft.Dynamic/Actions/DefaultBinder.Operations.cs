@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -50,7 +52,7 @@ namespace Microsoft.Scripting.Actions {
             Set
         }
 
-        public DynamicMetaObject GetIndex(DynamicMetaObject[] args) {
+        public DynamicMetaObject? GetIndex(DynamicMetaObject[] args) {
             return GetIndex(new DefaultOverloadResolverFactory(this), args);
         }
 
@@ -58,7 +60,7 @@ namespace Microsoft.Scripting.Actions {
         /// Creates the MetaObject for indexing directly into arrays or indexing into objects which have
         /// default members.  Returns null if we're not an indexing operation.
         /// </summary>
-        public DynamicMetaObject GetIndex(OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
+        public DynamicMetaObject? GetIndex(OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
             if (args[0].GetLimitType().IsArray) {
                 return MakeArrayIndexRule(resolverFactory, IndexType.Get, args);
             }
@@ -66,7 +68,7 @@ namespace Microsoft.Scripting.Actions {
             return MakeMethodIndexRule(IndexType.Get, resolverFactory, args);
         }
 
-        public DynamicMetaObject SetIndex(DynamicMetaObject[] args) {
+        public DynamicMetaObject? SetIndex(DynamicMetaObject[] args) {
             return SetIndex(new DefaultOverloadResolverFactory(this), args);
         }
 
@@ -74,7 +76,7 @@ namespace Microsoft.Scripting.Actions {
         /// Creates the MetaObject for indexing directly into arrays or indexing into objects which have
         /// default members.  Returns null if we're not an indexing operation.
         /// </summary>
-        public DynamicMetaObject SetIndex(OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
+        public DynamicMetaObject? SetIndex(OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
             if (args[0].LimitType.IsArray) {
                 return MakeArrayIndexRule(resolverFactory, IndexType.Set, args);
             }
@@ -85,8 +87,8 @@ namespace Microsoft.Scripting.Actions {
         public DynamicMetaObject GetDocumentation(DynamicMetaObject target) {
             BindingRestrictions restrictions = BindingRestrictions.GetTypeRestriction(target.Expression, target.LimitType);
 
-            DocumentationAttribute attr = target.LimitType.GetCustomAttribute<DocumentationAttribute>();
-            string documentation = (attr is not null) ? attr.Documentation : string.Empty;
+            DocumentationAttribute? attr = target.LimitType.GetCustomAttribute<DocumentationAttribute>();
+            string? documentation = (attr is not null) ? attr.Documentation : string.Empty;
 
             return new DynamicMetaObject(
                 AstUtils.Constant(documentation),
@@ -152,7 +154,7 @@ namespace Microsoft.Scripting.Actions {
         /// </summary>
         [Obsolete("You should use the overload which takes ExpressionType instead")]
         private DynamicMetaObject MakeGeneralOperatorRule(string operation, OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
-            OperatorInfo info = OperatorInfo.GetOperatorInfo(operation);
+            OperatorInfo info = OperatorInfo.GetOperatorInfo(operation) ?? throw new ArgumentException($"Unknown operation: {operation}", nameof(operation));
             return MakeGeneratorOperatorRule(resolverFactory, args, info);
         }
 
@@ -162,7 +164,7 @@ namespace Microsoft.Scripting.Actions {
         /// error will be returned.
         /// </summary>
         private DynamicMetaObject MakeGeneralOperatorRule(ExpressionType operation, OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
-            OperatorInfo info = OperatorInfo.GetOperatorInfo(operation);
+            OperatorInfo info = OperatorInfo.GetOperatorInfo(operation) ?? throw new ArgumentException($"Unsupported operation: {operation}", nameof(operation));
             return MakeGeneratorOperatorRule(resolverFactory, args, info);
         }
 
@@ -192,7 +194,7 @@ namespace Microsoft.Scripting.Actions {
                 MakeOperatorError(info, args);                // no comparisons are possible            
         }
 
-        private DynamicMetaObject TryComparisonMethod(OperatorInfo info, OverloadResolverFactory resolverFactory, DynamicMetaObject target, DynamicMetaObject[] args) {
+        private DynamicMetaObject? TryComparisonMethod(OperatorInfo info, OverloadResolverFactory resolverFactory, DynamicMetaObject target, DynamicMetaObject[] args) {
             MethodInfo[] targets = GetApplicableMembers(target.GetLimitType(), info);
             if (targets.Length > 0) {
                 return TryMakeBindingTarget(resolverFactory, targets, args, BindingRestrictions.Empty);
@@ -205,7 +207,7 @@ namespace Microsoft.Scripting.Actions {
             return new DynamicMetaObject(
                 Expression.Throw(
                     AstUtils.ComplexCallHelper(
-                        typeof(BinderOps).GetMethod(nameof(BinderOps.BadArgumentsForOperation)),
+                        typeof(BinderOps).GetMethod(nameof(BinderOps.BadArgumentsForOperation))!,
                         ArrayUtils.Insert((Expression)AstUtils.Constant(info.Operator), DynamicUtils.GetExpressions(args))
                     )
                 ),
@@ -213,7 +215,7 @@ namespace Microsoft.Scripting.Actions {
             );
         }
 
-        private DynamicMetaObject TryNumericComparison(OperatorInfo info, OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
+        private DynamicMetaObject? TryNumericComparison(OperatorInfo info, OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
             MethodInfo[] targets = FilterNonMethods(
                 args[0].GetLimitType(),
                 GetMember(
@@ -247,10 +249,10 @@ namespace Microsoft.Scripting.Actions {
             return null;
         }
 
-        private DynamicMetaObject TryInvertedComparison(OperatorInfo info, OverloadResolverFactory resolverFactory, DynamicMetaObject target, DynamicMetaObject[] args) {
+        private DynamicMetaObject? TryInvertedComparison(OperatorInfo info, OverloadResolverFactory resolverFactory, DynamicMetaObject target, DynamicMetaObject[] args) {
             ExpressionType revOp = GetInvertedOperator(info.Operator);
-            OperatorInfo revInfo = OperatorInfo.GetOperatorInfo(revOp);
-            Debug.Assert(revInfo is not null);
+            OperatorInfo? revInfo = OperatorInfo.GetOperatorInfo(revOp);
+            Assert.NotNull(revInfo);
 
             // try the 1st type's opposite function result negated 
             MethodBase[] targets = GetApplicableMembers(target.GetLimitType(), revInfo);
@@ -264,7 +266,7 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Produces a rule for comparing a value to null - supports comparing object references and nullable types.
         /// </summary>
-        private static DynamicMetaObject TryNullComparisonRule(DynamicMetaObject[] args) {
+        private static DynamicMetaObject? TryNullComparisonRule(DynamicMetaObject[] args) {
             Type otherType = args[1].GetLimitType();
 
             BindingRestrictions restrictions = BindingRestrictionsHelpers.GetRuntimeTypeRestriction(args[0].Expression, args[0].GetLimitType()).Merge(BindingRestrictions.Combine(args));
@@ -279,7 +281,7 @@ namespace Microsoft.Scripting.Actions {
 
                 if (otherType.GetGenericTypeDefinition() == typeof(Nullable<>)) {
                     return new DynamicMetaObject(
-                        Expression.Property(args[0].Expression, otherType.GetDeclaredProperty("HasValue")),
+                        Expression.Property(args[0].Expression, otherType.GetDeclaredProperty(nameof(Nullable<int>.HasValue))!),
                         restrictions
                     );
                 }
@@ -292,8 +294,9 @@ namespace Microsoft.Scripting.Actions {
                 }
 
                 if (args[0].GetLimitType().GetGenericTypeDefinition() == typeof(Nullable<>)) {
+                    // TODO: Unresolved — otherType is DynamicNull, so HasValue is not found and Expression.Property throws; pre-existing bug
                     return new DynamicMetaObject(
-                        Expression.Property(args[0].Expression, otherType.GetDeclaredProperty("HasValue")),
+                        Expression.Property(args[0].Expression, otherType.GetDeclaredProperty(nameof(Nullable<int>.HasValue))!),
                         restrictions
                     );
                 }
@@ -301,7 +304,7 @@ namespace Microsoft.Scripting.Actions {
             return null;
         }
 
-        private static DynamicMetaObject TryPrimitiveCompare(OperatorInfo info, DynamicMetaObject[] args) {
+        private static DynamicMetaObject? TryPrimitiveCompare(OperatorInfo info, DynamicMetaObject[] args) {
             if (args[0].GetLimitType().GetNonNullableType() == args[1].GetLimitType().GetNonNullableType() &&
                 args[0].GetLimitType().IsNumeric()) {
                 Expression arg0 = args[0].Expression;
@@ -342,7 +345,7 @@ namespace Microsoft.Scripting.Actions {
                 MakeOperatorError(info, args);
         }
 
-        private static DynamicMetaObject TryPrimitiveOperator(OperatorInfo info, DynamicMetaObject[] args) {
+        private static DynamicMetaObject? TryPrimitiveOperator(OperatorInfo info, DynamicMetaObject[] args) {
             if (args.Length == 2 &&
                 args[0].GetLimitType().GetNonNullableType() == args[1].GetLimitType().GetNonNullableType() &&
                 args[0].GetLimitType().IsArithmetic()) {
@@ -374,7 +377,7 @@ namespace Microsoft.Scripting.Actions {
             return null;
         }
 
-        private DynamicMetaObject TryForwardOperator(OperatorInfo info, OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
+        private DynamicMetaObject? TryForwardOperator(OperatorInfo info, OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
             MethodInfo[] targets = GetApplicableMembers(args[0].GetLimitType(), info);
             BindingRestrictions restrictions = BindingRestrictions.Empty;
 
@@ -385,7 +388,7 @@ namespace Microsoft.Scripting.Actions {
             return null;
         }
 
-        private DynamicMetaObject TryReverseOperator(OperatorInfo info, OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
+        private DynamicMetaObject? TryReverseOperator(OperatorInfo info, OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
             // we need a special conversion for the return type on MemberNames
             if (args.Length > 0) {
                 MethodInfo[] targets = GetApplicableMembers(args[0].LimitType, info);
@@ -397,7 +400,7 @@ namespace Microsoft.Scripting.Actions {
             return null;
         }
 
-        private static DynamicMetaObject TryMakeDefaultUnaryRule(OperatorInfo info, DynamicMetaObject[] args) {
+        private static DynamicMetaObject? TryMakeDefaultUnaryRule(OperatorInfo info, DynamicMetaObject[] args) {
             if (args.Length == 1) {
                 BindingRestrictions restrictions = BindingRestrictionsHelpers.GetRuntimeTypeRestriction(args[0].Expression, args[0].GetLimitType()).Merge(BindingRestrictions.Combine(args));
                 switch (info.Operator) {
@@ -427,7 +430,7 @@ namespace Microsoft.Scripting.Actions {
             return null;
         }
 
-        private static DynamicMetaObject MakeCallSignatureResult(MethodBase[] methods, DynamicMetaObject target) {
+        private static DynamicMetaObject MakeCallSignatureResult(MethodBase[]? methods, DynamicMetaObject target) {
             List<string> arrres = new List<string>();
 
             if (methods is not null) {
@@ -459,11 +462,11 @@ namespace Microsoft.Scripting.Actions {
             return args[index].HasValue ? args[index].GetLimitType() : args[index].Expression.Type;
         }
 
-        private DynamicMetaObject MakeMethodIndexRule(IndexType oper, OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
+        private DynamicMetaObject? MakeMethodIndexRule(IndexType oper, OverloadResolverFactory resolverFactory, DynamicMetaObject[] args) {
             MethodInfo[] defaults = GetMethodsFromDefaults(args[0].GetLimitType().GetDefaultMembers(), oper);
             if (defaults.Length != 0) {
                 DynamicMetaObject[] selfWithArgs = args;
-                ParameterExpression arg2 = null;
+                ParameterExpression? arg2 = null;
 
                 if (oper == IndexType.Set) {
                     Debug.Assert(args.Length >= 2);
@@ -489,6 +492,7 @@ namespace Microsoft.Scripting.Actions {
                         );
                     }
 
+                    Assert.NotNull(arg2); // assigned above for IndexType.Set
                     return new DynamicMetaObject(
                         Expression.Block(
                             new ParameterExpression[] { arg2 },
@@ -509,7 +513,7 @@ namespace Microsoft.Scripting.Actions {
             return null;
         }
 
-        private DynamicMetaObject MakeArrayIndexRule(OverloadResolverFactory factory, IndexType oper, DynamicMetaObject[] args) {
+        private DynamicMetaObject? MakeArrayIndexRule(OverloadResolverFactory factory, IndexType oper, DynamicMetaObject[] args) {
             if (CanConvertFrom(GetArgType(args, 1), typeof(int), false, NarrowingLevel.All)) {
                 BindingRestrictions restrictions = BindingRestrictionsHelpers.GetRuntimeTypeRestriction(args[0].Expression, args[0].GetLimitType()).Merge(BindingRestrictions.Combine(args));
 
@@ -529,7 +533,7 @@ namespace Microsoft.Scripting.Actions {
                             args[0].Expression,
                             ConvertIfNeeded(factory, args[1].Expression, typeof(int))
                         ),
-                        ConvertIfNeeded(factory, args[2].Expression, args[0].GetLimitType().GetElementType())
+                        ConvertIfNeeded(factory, args[2].Expression, args[0].GetLimitType().GetElementType() ?? throw new InvalidOperationException("Expected a non-null array target."))
                     ),
                     restrictions.Merge(args[1].Restrictions)
                 );
@@ -543,10 +547,10 @@ namespace Microsoft.Scripting.Actions {
             foreach (MemberInfo mi in defaults) {
                 if (mi is PropertyInfo pi) {
                     if (op == IndexType.Get) {
-                        MethodInfo method = pi.GetGetMethod(PrivateBinding); 
+                        MethodInfo? method = pi.GetGetMethod(PrivateBinding);
                         if (method is not null) methods.Add(method);
                     } else if (op == IndexType.Set) {
-                        MethodInfo method = pi.GetSetMethod(PrivateBinding);
+                        MethodInfo? method = pi.GetSetMethod(PrivateBinding);
                         if (method is not null) methods.Add(method);
                     }
                 }
@@ -557,8 +561,8 @@ namespace Microsoft.Scripting.Actions {
             foreach (MethodInfo mb in methods) {
                 MethodSignatureInfo args = new MethodSignatureInfo(mb);
 
-                if (dict.TryGetValue(args, out MethodInfo other)) {
-                    if (other.DeclaringType.IsAssignableFrom(mb.DeclaringType)) {
+                if (dict.TryGetValue(args, out MethodInfo? other)) {
+                    if (other.DeclaringType!.IsAssignableFrom(mb.DeclaringType)) { // property accessors are always declared on a type
                         // derived type replaces...
                         dict[args] = mb;
                     }
@@ -574,7 +578,7 @@ namespace Microsoft.Scripting.Actions {
 
         #region Common helpers
 
-        private static DynamicMetaObject TryMakeBindingTarget(OverloadResolverFactory resolverFactory, MethodInfo[] targets, DynamicMetaObject[] args, BindingRestrictions restrictions) {
+        private static DynamicMetaObject? TryMakeBindingTarget(OverloadResolverFactory resolverFactory, MethodInfo[] targets, DynamicMetaObject[] args, BindingRestrictions restrictions) {
             var resolver = resolverFactory.CreateOverloadResolver(args, new CallSignature(args.Length), CallTypes.None);
             BindingTarget target = resolver.ResolveOverload(targets[0].Name, targets, NarrowingLevel.None, NarrowingLevel.All);
             if (target.Success) {
@@ -587,7 +591,7 @@ namespace Microsoft.Scripting.Actions {
             return null;
         }
 
-        private static DynamicMetaObject TryMakeInvertedBindingTarget(OverloadResolverFactory resolverFactory, MethodBase[] targets, DynamicMetaObject[] args) {
+        private static DynamicMetaObject? TryMakeInvertedBindingTarget(OverloadResolverFactory resolverFactory, MethodBase[] targets, DynamicMetaObject[] args) {
             var resolver = resolverFactory.CreateOverloadResolver(args, new CallSignature(args.Length), CallTypes.None);
             BindingTarget target = resolver.ResolveOverload(targets[0].Name, targets, NarrowingLevel.None, NarrowingLevel.All);
             if (target.Success) {

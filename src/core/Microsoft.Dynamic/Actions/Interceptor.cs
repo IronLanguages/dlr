@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Collections.ObjectModel;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
@@ -25,7 +27,7 @@ namespace Microsoft.Scripting.Actions {
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Design", "CA1011:ConsiderPassingBaseTypesAsParameters")]
         public static LambdaExpression Intercept(LambdaExpression lambda) {
             InterceptorWalker iw = new InterceptorWalker();
-            return iw.Visit(lambda) as LambdaExpression;
+            return (LambdaExpression)iw.Visit(lambda); // the walker only rewrites dynamic expressions
         }
 
         internal sealed class InterceptorSiteBinder : CallSiteBinder {
@@ -39,7 +41,7 @@ namespace Microsoft.Scripting.Actions {
                 return _binder.GetHashCode();
             }
 
-            public override bool Equals(object obj) =>
+            public override bool Equals(object? obj) =>
                 obj is not null && obj.Equals(_binder);
 
             public override Expression Bind(object[] args, ReadOnlyCollection<ParameterExpression> parameters, LabelTarget returnLabel) {

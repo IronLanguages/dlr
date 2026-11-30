@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Dynamic;
@@ -23,7 +25,7 @@ namespace Microsoft.Scripting.Actions {
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Maintainability", "CA1506:AvoidExcessiveClassCoupling")]
     public abstract class ActionBinder {
-        private readonly ScriptDomainManager _manager;
+        private readonly ScriptDomainManager? _manager;
 
         /// <summary>
         /// Determines if the binder should allow access to non-public members.
@@ -43,12 +45,12 @@ namespace Microsoft.Scripting.Actions {
         }
 
         [Obsolete("ScriptDomainManager is no longer required by ActionBinder and will no longer be available on the base class.")]
-        public ScriptDomainManager Manager => _manager;
+        public ScriptDomainManager? Manager => _manager;
 
         /// <summary>
         /// Converts an object at runtime into the specified type.
         /// </summary>
-        public virtual object Convert(object obj, Type toType) {
+        public virtual object? Convert(object? obj, Type toType) {
             if (obj is null) {
                 if (!toType.IsValueType) {
                     return null;
@@ -82,7 +84,7 @@ namespace Microsoft.Scripting.Actions {
         /// <summary>
         /// Converts the provided expression to the given type.  The expression is safe to evaluate multiple times.
         /// </summary>
-        public virtual Expression ConvertExpression(Expression expr, Type toType, ConversionResultKind kind, OverloadResolverFactory resolverFactory) {
+        public virtual Expression ConvertExpression(Expression expr, Type toType, ConversionResultKind kind, OverloadResolverFactory? resolverFactory) {
             ContractUtils.RequiresNotNull(expr, nameof(expr));
             ContractUtils.RequiresNotNull(toType, nameof(toType));
 
@@ -119,7 +121,7 @@ namespace Microsoft.Scripting.Actions {
 
             // check for generic types w/ arity...
             string genName = name + ReflectionUtils.GenericArityDelimiter;
-            List<Type> genTypes = null;
+            List<Type>? genTypes = null;
             foreach (Type t in type.GetDeclaredNestedTypes()) {
                 if (t.IsPublic && t.Name.StartsWith(genName, StringComparison.Ordinal)) {
                     genTypes ??= new List<Type>();
@@ -152,10 +154,12 @@ namespace Microsoft.Scripting.Actions {
         #region Error Production
 
         public virtual ErrorInfo MakeContainsGenericParametersError(MemberTracker tracker) {
+            Type declaringType = tracker.DeclaringType ?? throw new ArgumentException("Expected a member declared on a type.", nameof(tracker));
+
             return ErrorInfo.FromException(
                 Expression.New(
-                    typeof(InvalidOperationException).GetConstructor(new[] { typeof(string) }),
-                    AstUtils.Constant(Strings.InvalidOperation_ContainsGenericParameters(tracker.DeclaringType.Name, tracker.Name))
+                    typeof(InvalidOperationException).GetConstructor(new[] { typeof(string) })!, // InvalidOperationException(string)
+                    AstUtils.Constant(Strings.InvalidOperation_ContainsGenericParameters(declaringType.Name, tracker.Name))
                 )
             );
         }
@@ -163,7 +167,7 @@ namespace Microsoft.Scripting.Actions {
         public virtual ErrorInfo MakeMissingMemberErrorInfo(Type type, string name) {
             return ErrorInfo.FromException(
                 Expression.New(
-                    typeof(MissingMemberException).GetConstructor(new[] { typeof(string) }),
+                    typeof(MissingMemberException).GetConstructor(new[] { typeof(string) })!, // MissingMemberException(string)
                     AstUtils.Constant(name)
                 )
             );
@@ -172,7 +176,7 @@ namespace Microsoft.Scripting.Actions {
         public virtual ErrorInfo MakeGenericAccessError(MemberTracker info) {
             return ErrorInfo.FromException(
                 Expression.New(
-                    typeof(MemberAccessException).GetConstructor(new[] { typeof(string) }),
+                    typeof(MemberAccessException).GetConstructor(new[] { typeof(string) })!, // MemberAccessException(string)
                     AstUtils.Constant(info.Name)
                 )
             );
@@ -187,11 +191,11 @@ namespace Microsoft.Scripting.Actions {
         /// 
         /// The default behavior is to allow the assignment.
         /// </summary>
-        public virtual ErrorInfo MakeStaticAssignFromDerivedTypeError(Type accessingType, DynamicMetaObject self, MemberTracker assigning, DynamicMetaObject assignedValue, OverloadResolverFactory context) {
+        public virtual ErrorInfo MakeStaticAssignFromDerivedTypeError(Type accessingType, DynamicMetaObject? self, MemberTracker assigning, DynamicMetaObject assignedValue, OverloadResolverFactory context) {
             switch (assigning.MemberType) {
                 case TrackerTypes.Property:
                     PropertyTracker pt = (PropertyTracker)assigning;
-                    MethodInfo setter = pt.GetSetMethod() ?? pt.GetSetMethod(true);
+                    MethodInfo setter = pt.GetSetMethod() ?? pt.GetSetMethod(true) ?? throw new ArgumentException("Expected a property with a setter.", nameof(assigning));
                     return ErrorInfo.FromValueNoError(
                         AstUtils.SimpleCallHelper(
                             setter,
@@ -237,17 +241,17 @@ namespace Microsoft.Scripting.Actions {
 
             return ErrorInfo.FromException(
                 Expression.New(
-                    typeof(MissingMemberException).GetConstructor(new[] { typeof(string) }),
+                    typeof(MissingMemberException).GetConstructor(new[] { typeof(string) })!, // MissingMemberException(string)
                     AstUtils.Constant(message)
                 )
             );
         }
 
-        public virtual ErrorInfo MakeSetValueTypeFieldError(FieldTracker field, DynamicMetaObject instance, DynamicMetaObject value) {
+        public virtual ErrorInfo MakeSetValueTypeFieldError(FieldTracker field, DynamicMetaObject? instance, DynamicMetaObject value) {
             return ErrorInfo.FromException(
                 Expression.Throw(
                     Expression.New(
-                        typeof(ArgumentException).GetConstructor(new[] { typeof(string) }),
+                        typeof(ArgumentException).GetConstructor(new[] { typeof(string) })!, // ArgumentException(string)
                         AstUtils.Constant("cannot assign to value types")
                     ),
                     typeof(object)
@@ -271,24 +275,24 @@ namespace Microsoft.Scripting.Actions {
         /// 
         /// Deprecated, use the non-generic version instead
         /// </summary>
-        public virtual ErrorInfo MakeMissingMemberError(Type type, DynamicMetaObject self, string name) {
+        public virtual ErrorInfo MakeMissingMemberError(Type type, DynamicMetaObject? self, string name) {
             return ErrorInfo.FromException(
                 Expression.New(
-                    typeof(MissingMemberException).GetConstructor(new[] { typeof(string) }),
+                    typeof(MissingMemberException).GetConstructor(new[] { typeof(string) })!, // MissingMemberException(string)
                     AstUtils.Constant(name)
                 )
             );
         }
 
-        public virtual ErrorInfo MakeMissingMemberErrorForAssign(Type type, DynamicMetaObject self, string name) {
+        public virtual ErrorInfo MakeMissingMemberErrorForAssign(Type type, DynamicMetaObject? self, string name) {
             return MakeMissingMemberError(type, self, name);
         }
 
-        public virtual ErrorInfo MakeMissingMemberErrorForAssignReadOnlyProperty(Type type, DynamicMetaObject self, string name) {
+        public virtual ErrorInfo MakeMissingMemberErrorForAssignReadOnlyProperty(Type type, DynamicMetaObject? self, string name) {
             return MakeMissingMemberError(type, self, name);
         }
 
-        public virtual ErrorInfo MakeMissingMemberErrorForDelete(Type type, DynamicMetaObject self, string name) {
+        public virtual ErrorInfo MakeMissingMemberErrorForDelete(Type type, DynamicMetaObject? self, string name) {
             return MakeMissingMemberError(type, self, name);
         }
 
@@ -298,7 +302,7 @@ namespace Microsoft.Scripting.Actions {
             return t.Name;
         }
 
-        public virtual string GetObjectTypeName(object arg) {
+        public virtual string GetObjectTypeName(object? arg) {
             return GetTypeName(CompilerHelpers.GetType(arg));
         }
 
@@ -328,7 +332,7 @@ namespace Microsoft.Scripting.Actions {
 
             foreach (Type ext in extTypes) {
                 foreach (MemberInfo mi in ext.GetDeclaredMembers(name).WithBindingFlags(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static)) {
-                    MemberInfo newMember = mi;
+                    MemberInfo? newMember = mi;
                     if (PrivateBinding || (newMember = CompilerHelpers.TryGetVisibleMember(ext, mi)) is not null) {
                         if (IncludeExtensionMember(newMember)) {
                             if (ext != declaringType) {
@@ -341,9 +345,9 @@ namespace Microsoft.Scripting.Actions {
                 }
 
                 // TODO: Support indexed getters/setters w/ multiple methods
-                MethodInfo getter = GetExtensionOperator(ext, "Get" + name);
-                MethodInfo setter = GetExtensionOperator(ext, "Set" + name);
-                MethodInfo deleter = GetExtensionOperator(ext, "Delete" + name);
+                MethodInfo? getter = GetExtensionOperator(ext, "Get" + name);
+                MethodInfo? setter = GetExtensionOperator(ext, "Set" + name);
+                MethodInfo? deleter = GetExtensionOperator(ext, "Delete" + name);
 
                 if (getter is not null || setter is not null || deleter is not null) {
                     members.Add(new ExtensionPropertyTracker(name, getter, setter, deleter, declaringType));
@@ -356,7 +360,7 @@ namespace Microsoft.Scripting.Actions {
             return MemberGroup.EmptyGroup;
         }
 
-        private static MethodInfo GetExtensionOperator(Type ext, string name) {
+        private static MethodInfo? GetExtensionOperator(Type ext, string name) {
             return ext.GetInheritedMethods(name)
                    .WithBindingFlags(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance)
                    .SingleOrDefault(static mi => mi.IsDefined(typeof(PropertyMethodAttribute), false));
@@ -378,15 +382,16 @@ namespace Microsoft.Scripting.Actions {
         /// Alternatlely a language can expose MemberTracker's directly.
         /// </summary>
         /// <param name="memberTracker">The member which is being returned to the user.</param>
-        /// <param name="type">Tthe type which the memberTrack was accessed from</param>
+        /// <param name="type">The type which the memberTrack was accessed from</param>
         /// <returns></returns>
         public virtual DynamicMetaObject ReturnMemberTracker(Type type, MemberTracker memberTracker) {
             if (memberTracker is BoundMemberTracker bmt) {
+                DynamicMetaObject instance = bmt.Instance ?? throw new InvalidOperationException("The tracker is bound to an object instance, not to a DynamicMetaObject.");
                 return new DynamicMetaObject(
                     Expression.New(
-                        typeof(RuntimeBoundMemberTracker).GetConstructor(new[] { typeof(MemberTracker), typeof(object) }),
+                        typeof(RuntimeBoundMemberTracker).GetConstructor(new[] { typeof(MemberTracker), typeof(object) })!, // RuntimeBoundMemberTracker(MemberTracker, object)
                         AstUtils.Constant(bmt.BoundTo),
-                        bmt.Instance.Expression
+                        instance.Expression
                     ),
                     BindingRestrictions.Empty
                 );

@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Dynamic;
@@ -46,7 +48,7 @@ namespace Microsoft.Scripting.Actions {
                 DynamicMetaObject next = curBinder.Binder.Bind(tmpargs[0], ArrayUtils.RemoveFirst(tmpargs));
                 if (i != 0) {
                     // If the rule contains an embedded "update", replace it with a defer
-                    var visitor = new ReplaceUpdateVisitor { Binder = curBinder.Binder, Arguments = tmpargs };
+                    var visitor = new ReplaceUpdateVisitor(curBinder.Binder, tmpargs);
                     next = new DynamicMetaObject(visitor.Visit(next.Expression), next.Restrictions);
                 }
 
@@ -77,8 +79,13 @@ namespace Microsoft.Scripting.Actions {
         public override Type ReturnType => _metaBinders[_metaBinders.Length - 1].Binder.ReturnType;
 
         private sealed class ReplaceUpdateVisitor : ExpressionVisitor {
-            internal DynamicMetaObjectBinder Binder;
-            internal DynamicMetaObject[] Arguments;
+            internal readonly DynamicMetaObjectBinder Binder;
+            internal readonly DynamicMetaObject[] Arguments;
+
+            internal ReplaceUpdateVisitor(DynamicMetaObjectBinder binder, DynamicMetaObject[] arguments) {
+                Binder = binder;
+                Arguments = arguments;
+            }
 
             protected override Expression VisitGoto(GotoExpression node) {
                 if (node.Target == CallSiteBinder.UpdateLabel) {
@@ -104,10 +111,11 @@ namespace Microsoft.Scripting.Actions {
                     res[i] = args[mappingInfo.ParameterIndex];
                 } else {
                     // input is a constant
+                    ConstantExpression constant = mappingInfo.Constant!; // neither an action nor a parameter, see ParameterMappingInfo below
                     res[i] = new DynamicMetaObject(
-                        mappingInfo.Constant,
+                        constant,
                         BindingRestrictions.Empty,
-                        mappingInfo.Constant.Value
+                        constant.Value! // null is a valid value despite the annotation
                     );
                 }
             }
@@ -128,7 +136,7 @@ namespace Microsoft.Scripting.Actions {
             return res;
         }
 
-        public override bool Equals(object obj) {
+        public override bool Equals(object? obj) {
             if (obj is ComboBinder other) {
                 if (_metaBinders.Length != other._metaBinders.Length) {
                     return false;
@@ -164,9 +172,9 @@ namespace Microsoft.Scripting.Actions {
     public class ParameterMappingInfo {
         private readonly int _parameterIndex;
         private readonly int _actionIndex;
-        private readonly ConstantExpression _fixedInput;
+        private readonly ConstantExpression? _fixedInput;
 
-        private ParameterMappingInfo(int param, int action, ConstantExpression fixedInput) {
+        private ParameterMappingInfo(int param, int action, ConstantExpression? fixedInput) {
             _parameterIndex = param;
             _actionIndex = action;
             _fixedInput = fixedInput;
@@ -188,7 +196,7 @@ namespace Microsoft.Scripting.Actions {
 
         public int ActionIndex => _actionIndex;
 
-        public ConstantExpression Constant => _fixedInput;
+        public ConstantExpression? Constant => _fixedInput;
 
         public bool IsParameter => _parameterIndex != -1;
 
@@ -196,7 +204,7 @@ namespace Microsoft.Scripting.Actions {
 
         public bool IsConstant => _fixedInput is not null;
 
-        public override bool Equals(object obj) {
+        public override bool Equals(object? obj) {
             if (obj is not ParameterMappingInfo pmi) return false;
 
             if (pmi.ParameterIndex == ParameterIndex && pmi.ActionIndex == ActionIndex) {
@@ -231,8 +239,8 @@ namespace Microsoft.Scripting.Actions {
                 return "Parameter" + ParameterIndex;
             }
 
-            object value = Constant.Value;
-            return value is null ? "(null)" : value.ToString();
+            object? value = _fixedInput!.Value; // neither an action nor a parameter, so a constant
+            return value is null ? "(null)" : value.ToString() ?? string.Empty;
         }
     }
 
