@@ -101,8 +101,8 @@ namespace Microsoft.Scripting.Actions {
                 new(ExpressionType.ExclusiveOr,        new(ExpressionType.ExclusiveOr,         "op_ExclusiveOr",               "ExclusiveOr")),        // ^
                 new(ExpressionType.And,                new(ExpressionType.And,                 "op_BitwiseAnd",                "BitwiseAnd")),         // &
                 new(ExpressionType.Or,                 new(ExpressionType.Or,                  "op_BitwiseOr",                 "BitwiseOr")),          // |
-                new(ExpressionType.And,                new(ExpressionType.And,                 "op_LogicalAnd",                "And")),                // &&
-                new(ExpressionType.Or,                 new(ExpressionType.Or,                  "op_LogicalOr",                 "Or")),                 // ||
+                new(ExpressionType.AndAlso,            new(ExpressionType.AndAlso,             "op_LogicalAnd",                "And")),                // &&
+                new(ExpressionType.OrElse,             new(ExpressionType.OrElse,              "op_LogicalOr",                 "Or")),                 // ||
                 new(ExpressionType.LeftShift,          new(ExpressionType.LeftShift,           "op_LeftShift",                 "LeftShift")),          // <<
                 new(ExpressionType.RightShift,         new(ExpressionType.RightShift,          "op_RightShift",                "RightShift")),         // >>
                 new(ExpressionType.Equal,              new(ExpressionType.Equal,               "op_Equality",                  "Equals")),             // ==
@@ -133,7 +133,8 @@ namespace Microsoft.Scripting.Actions {
 
         private sealed class KvpDictionary<TKey, TValue> : Dictionary<TKey, TValue> where TKey : notnull
         {
-            public void Add(KeyValuePair<TKey, TValue> kvp) => Add(kvp.Key, kvp.Value);
+            // like FrozenDictionary.Create, a later entry replaces an earlier one with the same key
+            public void Add(KeyValuePair<TKey, TValue> kvp) => this[kvp.Key] = kvp.Value;
         }
     }
 }
