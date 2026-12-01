@@ -11,6 +11,8 @@ InvalidOperation_ContainsGenericParameters=Cannot access member {1} declared on 
 MissingType=Type '{0}' is missing or cannot be loaded.
 StaticAccessFromInstanceError=static property "{0}" of "{1}" can only be read through a type, not an instance
 StaticAssignmentFromInstanceError=static property "{0}" of "{1}" can only be assigned to through a type, not an instance
+InstanceAssignmentFromTypeError=instance property "{0}" of "{1}" can only be assigned to through an instance, not a type
+InstanceFieldAssignmentFromTypeError=instance field "{0}" of "{1}" can only be assigned to through an instance, not a type
 
 # ContractUtils strings
 
@@ -25,6 +27,8 @@ TypeOfExpressionMustBeBool=Type of the expression must be bool
 EmptyStringIsInvalidPath=Empty string is not a valid path.
 InvalidDelegate=Invalid delegate type (Invoke method not found).
 ExpectedStaticProperty=expected only static property
+ExpectedInstanceProperty=expected only instance property
+ExpectedInstanceField=expected only instance field
 PropertyDoesNotExist=Property doesn't exist on the provided type
 FieldDoesNotExist=Field doesn't exist on provided type
 TypeDoesNotHaveConstructorForTheSignature=Type doesn't have constructor with a given signature

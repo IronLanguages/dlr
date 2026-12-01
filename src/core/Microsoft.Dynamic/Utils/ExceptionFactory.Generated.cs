@@ -53,6 +53,20 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
+        /// A string like  "instance property "{0}" of "{1}" can only be assigned to through an instance, not a type"
+        /// </summary>
+        internal static string InstanceAssignmentFromTypeError(object p0, object p1) {
+            return FormatString("instance property \"{0}\" of \"{1}\" can only be assigned to through an instance, not a type", p0, p1);
+        }
+
+        /// <summary>
+        /// A string like  "instance field "{0}" of "{1}" can only be assigned to through an instance, not a type"
+        /// </summary>
+        internal static string InstanceFieldAssignmentFromTypeError(object p0, object p1) {
+            return FormatString("instance field \"{0}\" of \"{1}\" can only be assigned to through an instance, not a type", p0, p1);
+        }
+
+        /// <summary>
         /// A string like  "Method precondition violated"
         /// </summary>
         internal static string MethodPreconditionViolated {
@@ -139,6 +153,24 @@ namespace Microsoft.Scripting {
         internal static string ExpectedStaticProperty {
             get {
                 return "expected only static property";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "expected only instance property"
+        /// </summary>
+        internal static string ExpectedInstanceProperty {
+            get {
+                return "expected only instance property";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "expected only instance field"
+        /// </summary>
+        internal static string ExpectedInstanceField {
+            get {
+                return "expected only instance field";
             }
         }
 

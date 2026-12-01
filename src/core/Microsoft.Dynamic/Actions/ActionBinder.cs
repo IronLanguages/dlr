@@ -247,7 +247,49 @@ namespace Microsoft.Scripting.Actions {
             );
         }
 
-        public virtual ErrorInfo MakeSetValueTypeFieldError(FieldTracker field, DynamicMetaObject? instance, DynamicMetaObject value) {
+        /// <summary>
+        ///   Creates an ErrorInfo object when an instance property is assigned through its type, without an instance.
+        /// </summary>
+        /// <remarks>
+        ///   The default behavior is to throw an exception indicating that the instance property can only be assigned to
+        ///   through an instance. Languages can override this to customize the exception or its message.
+        ///   This is the counterpart of <see cref="MakeStaticPropertyInstanceAccessError(PropertyTracker, bool, IList{DynamicMetaObject})"/>.
+        /// </remarks>
+        /// <param name="tracker">The instance property being assigned through its type.</param>
+        public virtual ErrorInfo MakeInstancePropertyAssignmentFromTypeError(PropertyTracker tracker) {
+            ContractUtils.RequiresNotNull(tracker, nameof(tracker));
+            ContractUtils.Requires(!tracker.IsStatic, nameof(tracker), Strings.ExpectedInstanceProperty);
+
+            return ErrorInfo.FromException(
+                Expression.New(
+                    typeof(MissingMemberException).GetConstructor(new[] { typeof(string) })!, // MissingMemberException(string)
+                    AstUtils.Constant(Strings.InstanceAssignmentFromTypeError(tracker.Name, tracker.DeclaringType.Name))
+                )
+            );
+        }
+
+        /// <summary>
+        ///   Creates an ErrorInfo object when an instance field is assigned through its type, without an instance.
+        /// </summary>
+        /// <remarks>
+        ///   The default behavior is to throw an exception indicating that the instance field can only be assigned to
+        ///   through an instance. Languages can override this to customize the exception or its message.
+        ///   This is the field counterpart of <see cref="MakeInstancePropertyAssignmentFromTypeError(PropertyTracker)"/>.
+        /// </remarks>
+        /// <param name="field">The instance field being assigned through its type.</param>
+        public virtual ErrorInfo MakeInstanceFieldAssignmentFromTypeError(FieldTracker field) {
+            ContractUtils.RequiresNotNull(field, nameof(field));
+            ContractUtils.Requires(!field.IsStatic, nameof(field), Strings.ExpectedInstanceField);
+
+            return ErrorInfo.FromException(
+                Expression.New(
+                    typeof(MissingMemberException).GetConstructor(new[] { typeof(string) })!, // MissingMemberException(string)
+                    AstUtils.Constant(Strings.InstanceFieldAssignmentFromTypeError(field.Name, field.DeclaringType!.Name)) // instance fields are always declared on a type
+                )
+            );
+        }
+
+        public virtual ErrorInfo MakeSetValueTypeFieldError(FieldTracker field, DynamicMetaObject instance, DynamicMetaObject value) {
             return ErrorInfo.FromException(
                 Expression.Throw(
                     Expression.New(

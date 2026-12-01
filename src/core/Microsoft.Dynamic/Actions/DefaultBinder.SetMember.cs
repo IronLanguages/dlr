@@ -249,16 +249,24 @@ namespace Microsoft.Scripting.Actions {
             }
 
             if (setter is not null) {
-                if (info.IsStatic != (instance is null)) {
-                    // TODO: Unresolved — instance is null if an instance property is assigned through the type, but the base implementation expects a static property and non-null parameters
+                if (info.IsStatic && instance is not null) {
+                    // static property assigned through an instance
                     memInfo.Body.FinishError(
                         errorSuggestion ?? MakeError(
                             MakeStaticPropertyInstanceAccessError(
                                 info,
                                 true,
-                                instance!,
+                                instance,
                                 target
                             ), 
+                            typeof(object)
+                        )
+                    );
+                } else if (!info.IsStatic && instance is null) {
+                    // instance property assigned through the type
+                    memInfo.Body.FinishError(
+                        errorSuggestion ?? MakeError(
+                            MakeInstancePropertyAssignmentFromTypeError(info),
                             typeof(object)
                         )
                     );
@@ -356,6 +364,14 @@ namespace Microsoft.Scripting.Actions {
                         typeof(object)
                     )
                 );
+            } else if (!field.IsStatic && instance is null) {
+                // instance field assigned through the type
+                memInfo.Body.FinishError(
+                    errorSuggestion ?? MakeError(
+                        MakeInstanceFieldAssignmentFromTypeError(field),
+                        typeof(object)
+                    )
+                );
             } else if (field.IsStatic && targetType != declaringType) {
                 memInfo.Body.FinishError(
                     errorSuggestion ?? MakeError(
@@ -366,38 +382,25 @@ namespace Microsoft.Scripting.Actions {
             } else if (declaringType is { IsValueType: true } && !field.IsStatic) {
                 memInfo.Body.FinishError(
                     errorSuggestion ?? MakeError(
-                        MakeSetValueTypeFieldError(field, instance, target),
+                        MakeSetValueTypeFieldError(field, instance!, target), // not null for an instance field, checked above
                         typeof(object)
                     )
                 );
             } else if (field.IsPublic && declaringType is { IsVisible: true }) {
-                if (!field.IsStatic && instance is null) {
-                    memInfo.Body.FinishError(
-                        Expression.Throw(
-                            Expression.New(
-                                typeof(ArgumentException).GetConstructor(new[] { typeof(string) })!, // ArgumentException(string)
-                                AstUtils.Constant("assignment to instance field w/o instance")
+                memInfo.Body.FinishCondition(
+                    MakeReturnValue(
+                        Expression.Assign(
+                            Expression.Field(
+                                field.IsStatic ?
+                                    null :
+                                    AstUtils.Convert(instance!.Expression, declaringType), // not null for an instance field, checked above
+                                field.Field
                             ),
-                            typeof(object)
-                        )
-                    );
-
-                } else {
-                    memInfo.Body.FinishCondition(
-                        MakeReturnValue(
-                            Expression.Assign(
-                                Expression.Field(
-                                    field.IsStatic ?
-                                        null :
-                                        AstUtils.Convert(instance!.Expression, declaringType), // not null for an instance field, checked above
-                                    field.Field
-                                ),
-                                ConvertExpression(target.Expression, field.FieldType, ConversionResultKind.ExplicitCast, memInfo.ResolutionFactory)
-                            ),
-                            target
-                        )
-                    );
-                }
+                            ConvertExpression(target.Expression, field.FieldType, ConversionResultKind.ExplicitCast, memInfo.ResolutionFactory)
+                        ),
+                        target
+                    )
+                );
             } else {
                 Debug.Assert(field.IsStatic || instance is not null);
 
@@ -406,9 +409,9 @@ namespace Microsoft.Scripting.Actions {
                         Expression.Call(
                             AstUtils.Convert(AstUtils.Constant(field.Field), typeof(FieldInfo)),
                             typeof(FieldInfo).GetMethod(nameof(FieldInfo.SetValue), new Type[] { typeof(object), typeof(object) })!,
-                            field.IsStatic || instance is null ?
+                            field.IsStatic ?
                                 AstUtils.Constant(null) :
-                                (Expression)AstUtils.Convert(instance.Expression, typeof(object)),
+                                (Expression)AstUtils.Convert(instance!.Expression, typeof(object)), // not null for an instance field, checked above
                             AstUtils.Convert(target.Expression, typeof(object))
                         ),
                         target
