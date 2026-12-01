@@ -161,7 +161,7 @@ namespace Microsoft.Scripting.Actions {
                 found = _DelegateTypes.TryGetValue(types, out type);
             }
 
-            if (!found && type is not null) {
+            if (found && type is not null) {
                 return type;
             }
 
