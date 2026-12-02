@@ -2,12 +2,13 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Linq.Expressions;
 
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -42,6 +43,7 @@ namespace Microsoft.Scripting.Ast {
         internal LambdaBuilder(string name, Type returnType) {
             _name = name;
             _returnType = returnType;
+            _body = Utils.Empty();
         }
 
         /// <summary>
@@ -92,7 +94,7 @@ namespace Microsoft.Scripting.Ast {
         /// <summary>
         /// The params array argument, if any.
         /// </summary>
-        public ParameterExpression ParamsArray { get; private set; }
+        public ParameterExpression? ParamsArray { get; private set; }
 
         /// <summary>
         /// The body of the lambda. This must be non-null.
@@ -142,7 +144,7 @@ namespace Microsoft.Scripting.Ast {
         /// however custom ordering is possible via direct access to
         /// Parameters collection.
         /// </summary>
-        public ParameterExpression Parameter(Type type, string name) {
+        public ParameterExpression Parameter(Type type, string? name) {
             ContractUtils.RequiresNotNull(type, nameof(type));
             ParameterExpression result = Expression.Parameter(type, name);
             _params.Add(result);
@@ -157,7 +159,7 @@ namespace Microsoft.Scripting.Ast {
         /// however custom ordering is possible via direct access to
         /// Parameters collection.
         /// </summary>
-        public ParameterExpression ClosedOverParameter(Type type, string name) {
+        public ParameterExpression ClosedOverParameter(Type type, string? name) {
             ContractUtils.RequiresNotNull(type, nameof(type));
             ParameterExpression result = Expression.Parameter(type, name);
             _params.Add(result);
@@ -183,7 +185,7 @@ namespace Microsoft.Scripting.Ast {
         /// however custom ordering is possible via direct access to
         /// Parameters collection.
         /// </summary>
-        public ParameterExpression CreateHiddenParameter(string name, Type type) {
+        public ParameterExpression CreateHiddenParameter(string? name, Type type) {
             ContractUtils.RequiresNotNull(type, nameof(type));
             ParameterExpression result = Expression.Parameter(type, name);
             _params.Add(result);
@@ -197,7 +199,7 @@ namespace Microsoft.Scripting.Ast {
         /// created, the builder validates that it is still the last (since the caller can modify
         /// the order of parameters explicitly by maniuplating the parameter list)
         /// </summary>
-        public ParameterExpression CreateParamsArray(Type type, string name) {
+        public ParameterExpression CreateParamsArray(Type type, string? name) {
             ContractUtils.RequiresNotNull(type, nameof(type));
             ContractUtils.Requires(type.IsArray, nameof(type));
             ContractUtils.Requires(type.GetArrayRank() == 1, nameof(type));
@@ -210,7 +212,7 @@ namespace Microsoft.Scripting.Ast {
         /// Creates a local variable with specified name and type.
         /// TODO: simplify by pushing logic into callers
         /// </summary>
-        public Expression ClosedOverVariable(Type type, string name) {
+        public Expression ClosedOverVariable(Type type, string? name) {
             ParameterExpression result = Expression.Variable(type, name);
             _locals.Add(result);
             _visibleVars.Add(new KeyValuePair<ParameterExpression, bool>(result, true));
@@ -221,7 +223,7 @@ namespace Microsoft.Scripting.Ast {
         /// Creates a local variable with specified name and type.
         /// TODO: simplify by pushing logic into callers
         /// </summary>
-        public Expression Variable(Type type, string name) {
+        public Expression Variable(Type type, string? name) {
             ParameterExpression result = Expression.Variable(type, name);
             _locals.Add(result);
             _visibleVars.Add(new KeyValuePair<ParameterExpression, bool>(result, false));
@@ -231,7 +233,7 @@ namespace Microsoft.Scripting.Ast {
         /// <summary>
         /// Creates a temporary variable with specified name and type.
         /// </summary>
-        public ParameterExpression HiddenVariable(Type type, string name) {
+        public ParameterExpression HiddenVariable(Type type, string? name) {
             ParameterExpression result = Expression.Variable(type, name);
             _locals.Add(result);
             return result;
@@ -321,7 +323,7 @@ namespace Microsoft.Scripting.Ast {
         /// </summary>
         /// <param name="delegateType"></param>
         private void EnsureSignature(Type delegateType) {
-            System.Diagnostics.Debug.Assert(_params is not null, "must have parameter list here");
+            Assert.NotNull(_params); // must have parameter list here
 
             //paramMapping is the dictionary where we record how we want to map parameters
             //the key is the parameter, the value is the expression it should be redirected to
@@ -334,7 +336,8 @@ namespace Microsoft.Scripting.Ast {
             //          
             //  for the situation above the mapping will be  <a, x>, <b, V1>, <n, V2>
             //  where V1 and V2 are synthetic variables and initialized as follows -  V1 = y[0] , V2 = {y[1], y[2],... y[n]}
-            ParameterInfo[] delegateParams = delegateType.GetMethod("Invoke").GetParameters();
+            MethodInfo invoke = delegateType.GetMethod("Invoke") ?? throw new ArgumentException(Strings.InvalidDelegate);
+            ParameterInfo[] delegateParams = invoke.GetParameters();
 
             bool delegateHasParamarray = delegateParams.Length > 0 && delegateParams[delegateParams.Length - 1].IsDefined(typeof(ParamArrayAttribute), false);
             bool lambdaHasParamarray = ParamsArray is not null;
@@ -425,7 +428,7 @@ namespace Microsoft.Scripting.Ast {
                 }
 
                 //lambda's paramarray should get elements from the delegate paramarray after skipping those that we unwrapped.
-                if (lambdaHasParamarray) {
+                if (ParamsArray is not null) {
                     ParameterExpression mappedParameter = ParamsArray;
                     ParameterExpression backingVariable = Expression.Variable(mappedParameter.Type, mappedParameter.Name);
 
@@ -433,8 +436,8 @@ namespace Microsoft.Scripting.Ast {
                     paramMapping.Add(mappedParameter, backingVariable);
 
                     // Call the helper
-                    MethodInfo shifter = typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.ShiftParamsArray));
-                    shifter = shifter.MakeGenericMethod(delegateParamarrayPi.ParameterType.GetElementType());
+                    MethodInfo shifter = typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.ShiftParamsArray))!; // ShiftParamsArray<T>(T[], int)
+                    shifter = shifter.MakeGenericMethod(delegateParamarrayPi.ParameterType.GetElementType()!); // a params parameter is an array
 
                     preambuleExpressions.Add(
                         Expression.Assign(
@@ -464,7 +467,7 @@ namespace Microsoft.Scripting.Ast {
 
             for (int i = 0; i < _visibleVars.Count; i++) {
                 ParameterExpression p = _visibleVars[i].Key;
-                if (p is not null && paramMapping.TryGetValue(p, out ParameterExpression v)) {
+                if (p is not null && paramMapping.TryGetValue(p, out ParameterExpression? v)) {
                     _visibleVars[i] = new KeyValuePair<ParameterExpression, bool>(v, _visibleVars[i].Value);
                 }
             }
@@ -521,7 +524,7 @@ namespace Microsoft.Scripting.Ast {
             ContractUtils.RequiresNotNull(returnType, nameof(returnType));
 
             bool action = returnType == typeof(void);
-            int paramCount = parameterList?.Count ?? 0;
+            int paramCount = parameterList.Count;
 
             Type[] typeArgs = new Type[paramCount + (action ? 0 : 1)];
             for (int i = 0; i < paramCount; i++) {
@@ -548,6 +551,8 @@ namespace Microsoft.Scripting.Ast {
         /// <param name="name">Name for the lambda being built.</param>
         /// <returns>new LambdaBuilder instance</returns>
         public static LambdaBuilder Lambda(Type returnType, string name) {
+            ContractUtils.RequiresNotNull(returnType, nameof(returnType));
+            ContractUtils.RequiresNotNull(name, nameof(name));
             return new LambdaBuilder(name, returnType);
         }
     }
@@ -563,7 +568,7 @@ namespace Microsoft.Scripting.Runtime {
         /// This calls ArrayUtils.ShiftLeft, but performs additional checks that
         /// ArrayUtils.ShiftLeft assumes.
         /// </summary>
-        public static T[] ShiftParamsArray<T>(T[] array, int count) {
+        public static T[] ShiftParamsArray<T>(T[]? array, int count) {
             if (array is not null && array.Length > count) {
                 return ArrayUtils.ShiftLeft(array, count);
             }

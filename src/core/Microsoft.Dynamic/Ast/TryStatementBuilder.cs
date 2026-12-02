@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Linq.Expressions;
 
 using System;
@@ -13,7 +15,7 @@ namespace Microsoft.Scripting.Ast {
     public sealed class TryStatementBuilder {
         private readonly List<CatchBlock> _catchBlocks = new();
         private readonly Expression _try;
-        private Expression _finally, _fault;
+        private Expression? _finally, _fault;
         private bool _enableJumpsFromFinally;
 
         internal TryStatementBuilder(Expression body) {
