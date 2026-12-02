@@ -19,41 +19,32 @@ namespace Microsoft.Scripting.Ast {
 
     public class ExpressionCollectionBuilder<TExpression> : IEnumerable<TExpression>, ICollection<TExpression> where TExpression : notnull {
         // Like IEnumerator<T>.Current, ExpressionN is only valid when Count > N, and then it is never null (Add skips nulls).
-        public TExpression Expression0 { 
 #if DEBUG
+        public TExpression Expression0 {
             get { return _count > 0 ? field : throw new InvalidOperationException("'Expression0' is not defined."); }
-#else
-            get;
-#endif
             private set;
         } = default!;
 
         public TExpression Expression1 {
-#if DEBUG
             get { return _count > 1 ? field : throw new InvalidOperationException("'Expression1' is not defined."); }
-#else
-            get;
-#endif
             private set;
         } = default!;
 
         public TExpression Expression2 {
-#if DEBUG
             get { return _count > 2 ? field : throw new InvalidOperationException("'Expression2' is not defined."); }
-#else
-            get;
-#endif
             private set;
         } = default!;
 
         public TExpression Expression3 {
-#if DEBUG
             get { return _count > 3 ? field : throw new InvalidOperationException("'Expression3' is not defined."); }
-#else
-            get;
-#endif
             private set;
         } = default!;
+#else
+        public TExpression Expression0 { get; private set; } = default!;
+        public TExpression Expression1 { get; private set; } = default!;
+        public TExpression Expression2 { get; private set; } = default!;
+        public TExpression Expression3 { get; private set; } = default!;
+#endif
 
         private int _count;
         private ReadOnlyCollectionBuilder<TExpression>? _expressions;
