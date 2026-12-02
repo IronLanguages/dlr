@@ -189,9 +189,9 @@ namespace Microsoft.Scripting.Actions {
                 TryNumericComparison(info, resolverFactory, args) ??           // try Compare: cmp(x,y) (>, <, >=, <=, ==, !=) 0
                 TryInvertedComparison(info, resolverFactory, args[0], args) ?? // try inverting the operator & result (e.g. if looking for Equals try NotEquals, LessThan for GreaterThan)...
                 TryInvertedComparison(info, resolverFactory, args[0], args) ?? // inverted binding on the 2nd type
-                TryNullComparisonRule(args) ??                // see if we're comparing to null w/ an object ref or a Nullable<T>
+                TryNullComparisonRule(info, args) ??          // see if we're comparing to null w/ an object ref or a Nullable<T>
                 TryPrimitiveCompare(info, args) ??            // see if this is a primitive type where we're comparing the two values.
-                MakeOperatorError(info, args);                // no comparisons are possible            
+                MakeOperatorError(info, args);                // no comparisons are possible
         }
 
         private DynamicMetaObject? TryComparisonMethod(OperatorInfo info, OverloadResolverFactory resolverFactory, DynamicMetaObject target, DynamicMetaObject[] args) {
@@ -264,44 +264,47 @@ namespace Microsoft.Scripting.Actions {
         }
 
         /// <summary>
-        /// Produces a rule for comparing a value to null - supports comparing object references and nullable types.
+        /// Produces a rule for testing a value for equality or inequality with null - supports object references and nullable types.
         /// </summary>
-        private static DynamicMetaObject? TryNullComparisonRule(DynamicMetaObject[] args) {
-            Type otherType = args[1].GetLimitType();
+        private static DynamicMetaObject? TryNullComparisonRule(OperatorInfo info, DynamicMetaObject[] args) {
+            // the comparison methods tried before this rule are looked up on the type of the first operand
+            BindingRestrictions restrictions = BindingRestrictionsHelpers.GetRuntimeTypeRestriction(args[0].Expression, args[0].GetLimitType());
 
-            BindingRestrictions restrictions = BindingRestrictionsHelpers.GetRuntimeTypeRestriction(args[0].Expression, args[0].GetLimitType()).Merge(BindingRestrictions.Combine(args));
-
+            DynamicMetaObject other;
             if (args[0].GetLimitType() == typeof(DynamicNull)) {
-                if (!otherType.IsValueType) {
-                    return new DynamicMetaObject(
-                        Expression.Equal(args[0].Expression, AstUtils.Constant(null)),
-                        restrictions
-                    );
-                }
-
-                if (otherType.GetGenericTypeDefinition() == typeof(Nullable<>)) {
-                    return new DynamicMetaObject(
-                        Expression.Property(args[0].Expression, otherType.GetDeclaredProperty(nameof(Nullable<int>.HasValue))!),
-                        restrictions
-                    );
-                }
-            } else if (otherType == typeof(DynamicNull)) {
-                if (!args[0].GetLimitType().IsValueType) {
-                    return new DynamicMetaObject(
-                        Expression.Equal(args[0].Expression, AstUtils.Constant(null)),
-                        restrictions
-                    );
-                }
-
-                if (args[0].GetLimitType().GetGenericTypeDefinition() == typeof(Nullable<>)) {
-                    // TODO: Unresolved — otherType is DynamicNull, so HasValue is not found and Expression.Property throws; pre-existing bug
-                    return new DynamicMetaObject(
-                        Expression.Property(args[0].Expression, otherType.GetDeclaredProperty(nameof(Nullable<int>.HasValue))!),
-                        restrictions
-                    );
-                }
+                other = args[1];
+            } else if (args[1].GetLimitType() == typeof(DynamicNull)) {
+                other = args[0];
+                restrictions = restrictions.Merge(BindingRestrictionsHelpers.GetRuntimeTypeRestriction(args[1].Expression, typeof(DynamicNull)));
+            } else {
+                return null;
             }
-            return null;
+
+            bool isEqual;
+            switch (info.Operator) {
+                case ExpressionType.Equal: isEqual = true; break;
+                case ExpressionType.NotEqual: isEqual = false; break;
+                default: return null; // null is not ordered with respect to other values
+            }
+
+            Type otherType = other.Expression.Type;
+            Expression expr;
+            if (!otherType.IsValueType) {
+                expr = isEqual ?
+                    Expression.ReferenceEqual(other.Expression, AstUtils.Constant(null)) :
+                    Expression.ReferenceNotEqual(other.Expression, AstUtils.Constant(null));
+            } else if (otherType.IsNullableType()) {
+                Expression hasValue = Expression.Property(other.Expression, nameof(Nullable<>.HasValue));
+                expr = isEqual ? Expression.Not(hasValue) : hasValue;
+            } else {
+                // a value of a non-nullable value type is never null
+                expr = AstUtils.Constant(!isEqual);
+            }
+
+            return new DynamicMetaObject(
+                expr,
+                restrictions.Merge(BindingRestrictions.Combine(args))
+            );
         }
 
         private static DynamicMetaObject? TryPrimitiveCompare(OperatorInfo info, DynamicMetaObject[] args) {
