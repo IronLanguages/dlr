@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Linq.Expressions;
 
 using System.Collections.Generic;
@@ -37,7 +39,7 @@ namespace Microsoft.Scripting.Ast {
             return BuildConditions(_clauses, body);
         }
 
-        internal static Expression BuildConditions(IList<IfStatementTest> clauses, Expression @else) {
+        internal static Expression BuildConditions(IList<IfStatementTest> clauses, Expression? @else) {
             Expression result = @else ?? Utils.Empty();
 
             // This should probably be using SwitchExpression to avoid stack
@@ -75,7 +77,7 @@ namespace Microsoft.Scripting.Ast {
             return If().ElseIf(test, body);
         }
 
-        public static Expression If(IfStatementTest[] tests, Expression @else) {
+        public static Expression If(IfStatementTest[] tests, Expression? @else) {
             ContractUtils.RequiresNotNullItems(tests, nameof(tests));
             return IfStatementBuilder.BuildConditions(tests, @else);
         }
@@ -88,7 +90,7 @@ namespace Microsoft.Scripting.Ast {
             return IfThenElse(test, Utils.BlockVoid(body), null);
         }
 
-        public static Expression IfThenElse(Expression test, Expression body, Expression @else) {
+        public static Expression IfThenElse(Expression test, Expression body, Expression? @else) {
             return If(
                 new IfStatementTest[] {
                     Utils.IfCondition(test, body)

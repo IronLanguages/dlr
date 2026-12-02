@@ -2,12 +2,13 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Linq.Expressions;
 
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -16,14 +17,37 @@ using Microsoft.Scripting.Utils;
 namespace Microsoft.Scripting.Ast {
     using AstExpressions = ReadOnlyCollectionBuilder<Expression>;
 
-    public class ExpressionCollectionBuilder<TExpression> : IEnumerable<TExpression>, ICollection<TExpression> {
-        public TExpression Expression0 { get; private set; }
-        public TExpression Expression1 { get; private set; }
-        public TExpression Expression2 { get; private set; }
-        public TExpression Expression3 { get; private set; }
+    public class ExpressionCollectionBuilder<TExpression> : IEnumerable<TExpression>, ICollection<TExpression> where TExpression : notnull {
+        // Like IEnumerator<T>.Current, ExpressionN is only valid when Count > N, and then it is never null (Add skips nulls).
+#if DEBUG
+        public TExpression Expression0 {
+            get { return _count > 0 ? field : throw new InvalidOperationException("'Expression0' is not defined."); }
+            private set;
+        } = default!;
+
+        public TExpression Expression1 {
+            get { return _count > 1 ? field : throw new InvalidOperationException("'Expression1' is not defined."); }
+            private set;
+        } = default!;
+
+        public TExpression Expression2 {
+            get { return _count > 2 ? field : throw new InvalidOperationException("'Expression2' is not defined."); }
+            private set;
+        } = default!;
+
+        public TExpression Expression3 {
+            get { return _count > 3 ? field : throw new InvalidOperationException("'Expression3' is not defined."); }
+            private set;
+        } = default!;
+#else
+        public TExpression Expression0 { get; private set; } = default!;
+        public TExpression Expression1 { get; private set; } = default!;
+        public TExpression Expression2 { get; private set; } = default!;
+        public TExpression Expression3 { get; private set; } = default!;
+#endif
 
         private int _count;
-        private ReadOnlyCollectionBuilder<TExpression> _expressions;
+        private ReadOnlyCollectionBuilder<TExpression>? _expressions;
 
         public int Count {
             get { return _count; }
@@ -33,11 +57,11 @@ namespace Microsoft.Scripting.Ast {
         /// If the number of items added to the builder is greater than 4 returns a read-only collection builder containing all the items.
         /// Returns <c>null</c> otherwise.
         /// </summary>
-        public ReadOnlyCollectionBuilder<TExpression> Expressions {
+        public ReadOnlyCollectionBuilder<TExpression>? Expressions {
             get { return _expressions; }
         }
 
-        public void Add(IEnumerable<TExpression> expressions) {
+        public void Add(IEnumerable<TExpression?>? expressions) {
             if (expressions is not null) {
                 foreach (var expression in expressions) {
                     Add(expression);
@@ -45,7 +69,7 @@ namespace Microsoft.Scripting.Ast {
             }
         }
 
-        public void Add(TExpression item) {
+        public void Add(TExpression? item) {
             if (item is null) {
                 return;
             }
@@ -66,7 +90,7 @@ namespace Microsoft.Scripting.Ast {
                     break;
 
                 default:
-                    Debug.Assert(_expressions is not null);
+                    Assert.NotNull(_expressions);
                     _expressions.Add(item);
                     break;
             }
@@ -74,7 +98,7 @@ namespace Microsoft.Scripting.Ast {
             _count++;
         }
 
-        private IEnumerator<TExpression>/*!*/ GetItemEnumerator() {
+        private IEnumerator<TExpression> GetItemEnumerator() {
             if (_count > 0) {
                 yield return Expression0;
             }
@@ -89,7 +113,7 @@ namespace Microsoft.Scripting.Ast {
             }
         }
 
-        public IEnumerator<TExpression>/*!*/ GetEnumerator() {
+        public IEnumerator<TExpression> GetEnumerator() {
             if (_expressions is not null) {
                 return _expressions.GetEnumerator();
             }
@@ -97,14 +121,14 @@ namespace Microsoft.Scripting.Ast {
             return GetItemEnumerator();
         }
 
-        IEnumerator/*!*/ IEnumerable.GetEnumerator() {
+        IEnumerator IEnumerable.GetEnumerator() {
             return CollectionUtils.ToCovariant<TExpression, object>((IEnumerable<TExpression>)this).GetEnumerator();
         }
 
         #region ICollection<TExpression> Members
 
         public void Clear() {
-            Expression0 = Expression1 = Expression2 = Expression3 = default(TExpression);
+            Expression0 = Expression1 = Expression2 = Expression3 = default(TExpression)!; // invalid until set again by Add
             _expressions = null;
             _count = 0;
         }
@@ -131,7 +155,7 @@ namespace Microsoft.Scripting.Ast {
     }
 
     public class ExpressionCollectionBuilder : ExpressionCollectionBuilder<Expression> {
-        public Expression/*!*/ ToMethodCall(Expression instance, MethodInfo/*!*/ method) {
+        public Expression ToMethodCall(Expression? instance, MethodInfo method) {
             switch (Count) {
                 case 0: 
                     return Expression.Call(instance, method);
@@ -155,7 +179,7 @@ namespace Microsoft.Scripting.Ast {
                         Expression.Call(method, Expression0, Expression1, Expression2, Expression3);
 
                 default: 
-                    return Expression.Call(instance, method, Expressions);
+                    return Expression.Call(instance, method, Expressions!); // Count > 4
             }
         }
     }
