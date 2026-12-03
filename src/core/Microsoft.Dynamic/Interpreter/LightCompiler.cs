@@ -1487,7 +1487,8 @@ namespace Microsoft.Scripting.Interpreter {
             var node = (TypeBinaryExpression)expr;
 
             Compile(node.Expression);
-            Instructions.EmitLoad(node.TypeOperand);
+            // a boxed nullable value has the underlying type
+            Instructions.EmitLoad(TypeUtils.GetNonNullableType(node.TypeOperand));
             Instructions.EmitTypeEquals();
         }
 
@@ -1504,7 +1505,7 @@ namespace Microsoft.Scripting.Interpreter {
 
             // use TypeEqual for sealed types:
             if (node.TypeOperand.IsSealed) {
-                Instructions.EmitLoad(node.TypeOperand);
+                Instructions.EmitLoad(TypeUtils.GetNonNullableType(node.TypeOperand));
                 Instructions.EmitTypeEquals();
             } else {
                 Instructions.EmitTypeIs(node.TypeOperand);

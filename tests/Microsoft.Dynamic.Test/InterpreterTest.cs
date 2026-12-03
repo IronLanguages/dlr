@@ -46,6 +46,21 @@ namespace Microsoft.Dynamic.Test {
             public int Field;
         }
 
+        [TestCase(42)]
+        [TestCase(42L)]
+        [TestCase(DayOfWeek.Monday)]
+        [TestCase(null)]
+        public void NullableTypeTestTest(object value) {
+            var obj = Expression.Parameter(typeof(object), "obj");
+            foreach (Type type in new[] { typeof(int?), typeof(long?), typeof(DayOfWeek?) }) {
+                foreach (Expression test in new Expression[] { Expression.TypeIs(obj, type), Expression.TypeEqual(obj, type) }) {
+                    var lambda = Expression.Lambda<Func<object, bool>>(test, obj);
+
+                    Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(value), Is.EqualTo(lambda.Compile()(value)), test.ToString());
+                }
+            }
+        }
+
         [Test]
         public void ValueTypeFieldAssignmentTest() {
             // assigning a field of a converted (unboxed) value type updates a copy, not the boxed value
