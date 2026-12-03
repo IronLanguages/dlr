@@ -11,29 +11,25 @@ using Microsoft.Scripting.Utils;
 namespace Microsoft.Scripting.Interpreter {
     public abstract class InstructionFactory {
         // TODO: weak table for types in a collectible assembly?
-        private static Dictionary<Type, InstructionFactory> _factories;
+        private static readonly Dictionary<Type, InstructionFactory> _factories = new() {
+            { typeof(object), InstructionFactory<object>.Factory },
+            { typeof(bool), InstructionFactory<bool>.Factory },
+            { typeof(byte), InstructionFactory<byte>.Factory },
+            { typeof(sbyte), InstructionFactory<sbyte>.Factory },
+            { typeof(short), InstructionFactory<short>.Factory },
+            { typeof(ushort), InstructionFactory<ushort>.Factory },
+            { typeof(int), InstructionFactory<int>.Factory },
+            { typeof(uint), InstructionFactory<uint>.Factory },
+            { typeof(long), InstructionFactory<long>.Factory },
+            { typeof(ulong), InstructionFactory<ulong>.Factory },
+            { typeof(float), InstructionFactory<float>.Factory },
+            { typeof(double), InstructionFactory<double>.Factory },
+            { typeof(char), InstructionFactory<char>.Factory },
+            { typeof(string), InstructionFactory<string>.Factory },
+            { typeof(BigInteger), InstructionFactory<BigInteger>.Factory }
+        };
 
         internal static InstructionFactory GetFactory(Type type) {
-            if (_factories is null) {
-                _factories = new Dictionary<Type, InstructionFactory>() {
-                    { typeof(object), InstructionFactory<object>.Factory },
-                    { typeof(bool), InstructionFactory<bool>.Factory },
-                    { typeof(byte), InstructionFactory<byte>.Factory },
-                    { typeof(sbyte), InstructionFactory<sbyte>.Factory },
-                    { typeof(short), InstructionFactory<short>.Factory },
-                    { typeof(ushort), InstructionFactory<ushort>.Factory },
-                    { typeof(int), InstructionFactory<int>.Factory },
-                    { typeof(uint), InstructionFactory<uint>.Factory },
-                    { typeof(long), InstructionFactory<long>.Factory },
-                    { typeof(ulong), InstructionFactory<ulong>.Factory },
-                    { typeof(float), InstructionFactory<float>.Factory },
-                    { typeof(double), InstructionFactory<double>.Factory },
-                    { typeof(char), InstructionFactory<char>.Factory },
-                    { typeof(string), InstructionFactory<string>.Factory },
-                    { typeof(BigInteger), InstructionFactory<BigInteger>.Factory }
-                };
-            }
-
             lock (_factories) {
                 if (!_factories.TryGetValue(type, out InstructionFactory factory)) {
                     factory = (InstructionFactory)typeof(InstructionFactory<>).MakeGenericType(type).GetDeclaredField("Factory").GetValue(null);
