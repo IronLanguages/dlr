@@ -858,15 +858,13 @@ namespace Microsoft.Scripting.Interpreter {
         private void CompileSwitchExpression(Expression expr) {
             var node = (SwitchExpression)expr;
 
-            // Currently only supports int test values, with no method
-            if (node.SwitchValue.Type != typeof(int) || node.Comparison is not null) {
-                throw new NotImplementedException();
+            // only int constants can be dispatched through a table
+            if (node.SwitchValue.Type != typeof(int) || node.Comparison is not null ||
+                !node.Cases.All(static c => c.TestValues.All(static t => t is ConstantExpression))) {
+                CompileSequentialSwitchExpression(node);
+                return;
             }
 
-            // Test values must be constant
-            if (!node.Cases.All(static c => c.TestValues.All(static t => t is ConstantExpression))) {
-                throw new NotImplementedException();
-            }
             LabelInfo end = DefineLabel(null);
             bool hasValue = node.Type != typeof(void);
 
@@ -876,7 +874,7 @@ namespace Microsoft.Scripting.Interpreter {
             Instructions.EmitSwitch(caseDict);
 
             if (node.DefaultBody is not null) {
-                Compile(node.DefaultBody);
+                Compile(node.DefaultBody, !hasValue);
             } else {
                 Debug.Assert(!hasValue);
             }
@@ -887,10 +885,13 @@ namespace Microsoft.Scripting.Interpreter {
 
                 int caseOffset = Instructions.Count - switchIndex;
                 foreach (ConstantExpression testValue in switchCase.TestValues) {
-                    caseDict[(int)testValue.Value] = caseOffset;
+                    // the first of the cases with the same test value wins
+                    if (!caseDict.ContainsKey((int)testValue.Value)) {
+                        caseDict.Add((int)testValue.Value, caseOffset);
+                    }
                 }
 
-                Compile(switchCase.Body);
+                Compile(switchCase.Body, !hasValue);
 
                 if (i < node.Cases.Count - 1) {
                     Instructions.EmitBranch(end.GetLabel(this), false, hasValue);
@@ -898,6 +899,58 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             Instructions.MarkLabel(end.GetLabel(this));
+        }
+
+        // Compares the switch value with the test values one after another until one of them matches.
+        private void CompileSequentialSwitchExpression(SwitchExpression node) {
+            LabelInfo end = DefineLabel(null);
+            bool hasValue = node.Type != typeof(void);
+
+            var value = Expression.Parameter(node.SwitchValue.Type, "switchValue");
+            Compile(node.SwitchValue);
+            LocalDefinition local = _locals.DefineLocal(value, Instructions.Count);
+            Instructions.EmitStoreLocal(local.Index);
+
+            var caseLabels = new BranchLabel[node.Cases.Count];
+            for (int i = 0; i < node.Cases.Count; i++) {
+                caseLabels[i] = Instructions.MakeLabel();
+                foreach (Expression testValue in node.Cases[i].TestValues) {
+                    Compile(MakeSwitchTest(value, testValue, node.Comparison));
+                    Instructions.EmitBranchTrue(caseLabels[i]);
+                }
+            }
+
+            if (node.DefaultBody is not null) {
+                Compile(node.DefaultBody, !hasValue);
+            } else {
+                Debug.Assert(!hasValue);
+            }
+            Instructions.EmitBranch(end.GetLabel(this), false, hasValue);
+
+            for (int i = 0; i < node.Cases.Count; i++) {
+                Instructions.MarkLabel(caseLabels[i]);
+                Compile(node.Cases[i].Body, !hasValue);
+
+                if (i < node.Cases.Count - 1) {
+                    Instructions.EmitBranch(end.GetLabel(this), false, hasValue);
+                }
+            }
+
+            Instructions.MarkLabel(end.GetLabel(this));
+            _locals.UndefineLocal(local, Instructions.Count);
+        }
+
+        private static Expression MakeSwitchTest(Expression value, Expression testValue, MethodInfo comparison) {
+            if (comparison is not null) {
+                ParameterInfo[] parameters = comparison.GetParameters();
+                if (parameters[0].ParameterType.IsAssignableFrom(value.Type) &&
+                    parameters[1].ParameterType.IsAssignableFrom(testValue.Type)) {
+                    return Expression.Call(comparison, value, testValue);
+                }
+            }
+
+            // no method, or a method lifted over nullable values
+            return Expression.Equal(value, testValue, false, comparison);
         }
 
         private void CompileLabelExpression(Expression expr) {
