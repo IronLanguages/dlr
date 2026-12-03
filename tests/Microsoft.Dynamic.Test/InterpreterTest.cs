@@ -44,6 +44,20 @@ namespace Microsoft.Dynamic.Test {
 
         public struct MutableStruct {
             public int Field;
+            public int Property { get; set; }
+        }
+
+        [Test]
+        public void UnboxedValueTypePropertyAssignmentTest() {
+            var obj = Expression.Parameter(typeof(object), "obj");
+            var lambda = Expression.Lambda<Action<object>>(
+                Expression.Assign(Expression.Property(Expression.Unbox(obj, typeof(MutableStruct)), nameof(MutableStruct.Property)), Expression.Constant(42)), obj);
+
+            object interpretedBox = new MutableStruct();
+            object compiledBox = new MutableStruct();
+            Scripting.Generation.CompilerHelpers.LightCompile(lambda)(interpretedBox);
+            lambda.Compile()(compiledBox);
+            Assert.That(((MutableStruct)interpretedBox).Property, Is.EqualTo(((MutableStruct)compiledBox).Property));
         }
 
         [TestCase(42)]
@@ -77,6 +91,56 @@ namespace Microsoft.Dynamic.Test {
             object compiledBox = new MutableStruct { Field = 1 };
             Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(interpretedBox), Is.EqualTo(lambda.Compile()(compiledBox)));
             Assert.That(((MutableStruct)interpretedBox).Field, Is.EqualTo(((MutableStruct)compiledBox).Field));
+        }
+
+        [Test]
+        public void UnboxingKeepsTheBoxTest() {
+            // IronPython relies on this, e.g. to advance an enumerator which is a value type
+            var obj = Expression.Parameter(typeof(object), "obj");
+            foreach (Expression conversion in new Expression[] { Expression.Convert(obj, typeof(MutableStruct)), Expression.Unbox(obj, typeof(MutableStruct)) }) {
+                var lambda = Expression.Lambda<Func<object, object>>(Expression.Convert(conversion, typeof(object)), obj);
+                object box = new MutableStruct();
+
+                var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda, int.MaxValue);
+
+                Assert.That(interpreted(box), Is.SameAs(box));
+            }
+        }
+
+        [Test]
+        public void ConvertTest() {
+            Type[] types = { typeof(int), typeof(long), typeof(byte), typeof(int?), typeof(long?), typeof(DayOfWeek), typeof(DayOfWeek?),
+                             typeof(TestEnum), typeof(object), typeof(string), typeof(IComparable), typeof(ValueType), typeof(Enum) };
+            object[] samples = { null, 0, 1, -1, 300, int.MaxValue, 1L, long.MinValue, (byte)200, DayOfWeek.Friday, TestEnum.B, "s", new object() };
+
+            foreach (Type from in types) {
+                foreach (Type to in types) {
+                    var x = Expression.Parameter(from, "x");
+                    object[][] argSets = samples
+                        .Where(v => v is null
+                            ? !from.IsValueType || Nullable.GetUnderlyingType(from) is not null
+                            : (Nullable.GetUnderlyingType(from) ?? from) is var type && (type.IsValueType && type != typeof(ValueType) ? v.GetType() == type : type.IsInstanceOfType(v)))
+                        .Select(v => new[] { v })
+                        .ToArray();
+
+                    var conversions = new List<Func<Expression>> { () => Expression.Convert(x, to), () => Expression.ConvertChecked(x, to) };
+                    if (from == typeof(object)) {
+                        conversions.Add(() => Expression.Unbox(x, to));
+                    }
+
+                    foreach (Func<Expression> conversion in conversions) {
+                        Expression body;
+                        try {
+                            body = conversion();
+                        } catch (Exception e) when (e is InvalidOperationException or ArgumentException) {
+                            continue; // conversion not defined for these types
+                        }
+
+                        // box the result to observe its runtime type
+                        AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Convert(body, typeof(object)), x), argSets);
+                    }
+                }
+            }
         }
 
         [Test]

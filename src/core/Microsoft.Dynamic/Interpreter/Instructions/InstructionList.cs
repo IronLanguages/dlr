@@ -714,6 +714,18 @@ namespace Microsoft.Scripting.Interpreter {
             Emit(new CreateDelegateInstruction(creator));
         }
 
+        internal void EmitCast(Type type) {
+            Emit(InstructionFactory.GetFactory(type).Cast());
+        }
+
+        internal void EmitRequireNullableValue() {
+            Emit(RequireNullableValueInstruction.Instance);
+        }
+
+        internal void EmitToEnum(Type enumType) {
+            Emit(new ToEnumInstruction(enumType));
+        }
+
         public void EmitTypeEquals() {
             Emit(TypeEqualsInstruction.Instance);
         }

@@ -124,6 +124,70 @@ namespace Microsoft.Scripting.Interpreter {
         }
     }
 
+    internal sealed class CastInstruction<T> : Instruction {
+        // the type of the boxed value, or null for reference types
+        private static readonly Type _boxType = typeof(T).IsValueType ? Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T) : null;
+
+        public override int ConsumedStack => 1;
+        public override int ProducedStack => 1;
+
+        public override int Run(InterpretedFrame frame) {
+            object value = frame.Peek();
+            // throws InvalidCastException or NullReferenceException like the compiled code does
+            T result = (T)value;
+            // The box is kept, as code relies on the identity of boxed values. It only has to be replaced
+            // when unboxing changes the type, as between an enum and its underlying type.
+            if (_boxType is not null && value is not null && value.GetType() != _boxType) {
+                frame.Pop();
+                frame.Push(result);
+            }
+            return +1;
+        }
+
+        public override string ToString() {
+            return "Cast " + typeof(T).Name;
+        }
+    }
+
+    internal sealed class RequireNullableValueInstruction : Instruction {
+        public static readonly RequireNullableValueInstruction Instance = new();
+
+        public override int ConsumedStack => 1;
+        public override int ProducedStack => 1;
+
+        private RequireNullableValueInstruction() {
+        }
+
+        public override int Run(InterpretedFrame frame) {
+            if (frame.Peek() is null) {
+                throw new InvalidOperationException("Nullable object must have a value.");
+            }
+            return +1;
+        }
+
+        public override string InstructionName => "RequireNullableValue";
+    }
+
+    internal sealed class ToEnumInstruction : Instruction {
+        private readonly Type _enumType;
+
+        internal ToEnumInstruction(Type enumType) {
+            _enumType = enumType;
+        }
+
+        public override int ConsumedStack => 1;
+        public override int ProducedStack => 1;
+
+        public override int Run(InterpretedFrame frame) {
+            frame.Push(Enum.ToObject(_enumType, frame.Pop()));
+            return +1;
+        }
+
+        public override string ToString() {
+            return "ToEnum " + _enumType.Name;
+        }
+    }
+
     internal sealed class TypeEqualsInstruction : Instruction {
         public static readonly TypeEqualsInstruction Instance = new();
 

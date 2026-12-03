@@ -679,20 +679,61 @@ namespace Microsoft.Scripting.Interpreter {
                 return;
             }
 
-            TypeCode from = typeFrom.GetTypeCode();
-            TypeCode to = typeTo.GetTypeCode();
-            if (TypeUtils.IsNumeric(from) && TypeUtils.IsNumeric(to)) {
-                if (isChecked) {
-                    Instructions.EmitNumericConvertChecked(from, to);
-                } else {
-                    Instructions.EmitNumericConvertUnchecked(from, to);
+            // boxed values of T and T? are the same, apart from the null reference
+            Type from = TypeUtils.GetNonNullableType(typeFrom);
+            Type to = TypeUtils.GetNonNullableType(typeTo);
+            bool nullableFrom = from != typeFrom;
+            bool nullableTo = to != typeTo;
+
+            if (TypeUtils.IsNumeric(from.GetTypeCode()) && TypeUtils.IsNumeric(to.GetTypeCode())) {
+                if (!nullableFrom) {
+                    CompileNumericConvert(from, to, isChecked);
+                } else if (!nullableTo) {
+                    Instructions.EmitRequireNullableValue();
+                    CompileNumericConvert(from, to, isChecked);
+                } else if (from != to) {
+                    BranchLabel notNull = Instructions.MakeLabel();
+                    BranchLabel end = Instructions.MakeLabel();
+                    Instructions.EmitCoalescingBranch(notNull);
+                    Instructions.EmitBranch(end, true, true);
+                    Instructions.MarkLabel(notNull);
+                    CompileNumericConvert(from, to, isChecked);
+                    Instructions.MarkLabel(end);
                 }
                 return;
             }
 
-            // TODO: Conversions to a super-class or implemented interfaces are no-op. 
-            // A conversion to a non-implemented interface or an unrelated class, etc. should fail.
-            return;
+            if (nullableFrom && TypeUtils.AreEquivalent(from, typeTo)) {
+                Instructions.EmitRequireNullableValue();
+                return;
+            }
+
+            // conversions to a base class or an implemented interface, including boxing, always succeed
+            if (typeTo.IsAssignableFrom(typeFrom)) {
+                return;
+            }
+
+            // downcasts and unboxing can fail
+            if (!typeFrom.IsValueType) {
+                Instructions.EmitCast(typeTo);
+            }
+        }
+
+        // Converts between primitive numeric types and enums.
+        private void CompileNumericConvert(Type from, Type to, bool isChecked) {
+            if (from == to) {
+                return;
+            }
+
+            if (isChecked) {
+                Instructions.EmitNumericConvertChecked(from.GetTypeCode(), to.GetTypeCode());
+            } else {
+                Instructions.EmitNumericConvertUnchecked(from.GetTypeCode(), to.GetTypeCode());
+            }
+
+            if (to.IsEnum) {
+                Instructions.EmitToEnum(to);
+            }
         }
 
         private void CompileNotExpression(UnaryExpression node) {
@@ -1478,8 +1519,8 @@ namespace Microsoft.Scripting.Interpreter {
 
         private void CompileUnboxUnaryExpression(Expression expr) {
             var node = (UnaryExpression)expr;
-            // unboxing is a nop:
             Compile(node.Operand);
+            Instructions.EmitCast(node.Type);
         }
 
         private void CompileTypeEqualExpression(Expression expr) {
