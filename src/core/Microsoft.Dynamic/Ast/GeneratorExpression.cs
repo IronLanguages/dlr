@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Linq.Expressions;
 
 using System;
@@ -21,10 +23,10 @@ namespace Microsoft.Scripting.Ast {
     public sealed class GeneratorExpression : Expression {
         private readonly LabelTarget _target;
         private readonly Expression _body;
-        private Expression _reduced;
-        private readonly string _name;
+        private Expression? _reduced;
+        private readonly string? _name;
 
-        internal GeneratorExpression(string name, Type type, LabelTarget label, Expression body, bool rewriteAssignments) {
+        internal GeneratorExpression(string? name, Type type, LabelTarget label, Expression body, bool rewriteAssignments) {
             _target = label;
             _body = body;
             Type = type;
@@ -38,7 +40,7 @@ namespace Microsoft.Scripting.Ast {
 
         public sealed override ExpressionType NodeType => ExpressionType.Extension;
 
-        public string Name => _name;
+        public string? Name => _name;
 
         /// <summary>
         /// The label used by YieldBreak and YieldReturn expressions to yield
@@ -90,11 +92,11 @@ namespace Microsoft.Scripting.Ast {
             return Generator("generator", label, body, type);
         }
 
-        public static GeneratorExpression Generator(string name, LabelTarget label, Expression body, Type type) {
+        public static GeneratorExpression Generator(string? name, LabelTarget label, Expression body, Type type) {
             return Generator(name, label, body, type, true);
         }
 
-        public static GeneratorExpression Generator(string name, LabelTarget label, Expression body, Type type, bool rewriteAssignments) {
+        public static GeneratorExpression Generator(string? name, LabelTarget label, Expression body, Type type, bool rewriteAssignments) {
             ContractUtils.RequiresNotNull(type, nameof(type));
             ContractUtils.RequiresNotNull(body, nameof(body));
             ContractUtils.RequiresNotNull(label, nameof(label));
@@ -134,11 +136,11 @@ namespace Microsoft.Scripting.Ast {
             return (Expression<T>)GeneratorLambda(typeof(T), label, body, null, parameters);
         }
 
-        public static Expression<T> GeneratorLambda<T>(LabelTarget label, Expression body, string name, params ParameterExpression[] parameters) {
+        public static Expression<T> GeneratorLambda<T>(LabelTarget label, Expression body, string? name, params ParameterExpression[] parameters) {
             return (Expression<T>)GeneratorLambda(typeof(T), label, body, name, parameters);
         }
 
-        public static Expression<T> GeneratorLambda<T>(LabelTarget label, Expression body, string name, IEnumerable<ParameterExpression> parameters) {
+        public static Expression<T> GeneratorLambda<T>(LabelTarget label, Expression body, string? name, IEnumerable<ParameterExpression> parameters) {
             return (Expression<T>)GeneratorLambda(typeof(T), label, body, name, parameters);
         }
 
@@ -146,11 +148,11 @@ namespace Microsoft.Scripting.Ast {
             return GeneratorLambda(delegateType, label, body, null, parameters);
         }
 
-        public static LambdaExpression GeneratorLambda(Type delegateType, LabelTarget label, Expression body, string name, params ParameterExpression[] parameters) {
+        public static LambdaExpression GeneratorLambda(Type delegateType, LabelTarget label, Expression body, string? name, params ParameterExpression[] parameters) {
             return GeneratorLambda(delegateType, label, body, name, (IEnumerable<ParameterExpression>)parameters);
         }
 
-        public static LambdaExpression GeneratorLambda(Type delegateType, LabelTarget label, Expression body, string name, IEnumerable<ParameterExpression> parameters) {
+        public static LambdaExpression GeneratorLambda(Type delegateType, LabelTarget label, Expression body, string? name, IEnumerable<ParameterExpression> parameters) {
             return GeneratorLambda(delegateType, label, body, name, true, (IEnumerable<ParameterExpression>)parameters);
         }
 
@@ -164,13 +166,13 @@ namespace Microsoft.Scripting.Ast {
             Type delegateType,
             LabelTarget label,
             Expression body,
-            string name,
+            string? name,
             bool rewriteAssignments,
             IEnumerable<ParameterExpression> parameters)
         {
             ContractUtils.RequiresNotNull(delegateType, nameof(delegateType));
             ContractUtils.Requires(delegateType.IsSubclassOf(typeof(MulticastDelegate)), "Lambda type parameter must be derived from System.Delegate");
-            Type generatorType = delegateType.GetMethod("Invoke").GetReturnType();
+            Type generatorType = delegateType.GetMethod("Invoke")!.GetReturnType(); // delegate types have an Invoke method
 
             var paramList = parameters.ToReadOnlyCollection();
             if (IsEnumerableType(generatorType)) {

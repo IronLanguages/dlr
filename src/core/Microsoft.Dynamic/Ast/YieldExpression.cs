@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Linq.Expressions;
 
 using System;
@@ -15,9 +17,9 @@ namespace Microsoft.Scripting.Ast {
     /// MoveNext to return false.
     /// </summary>
     public sealed class YieldExpression : Expression {
-        private readonly Expression _value;
+        private readonly Expression? _value;
 
-        internal YieldExpression(LabelTarget target, Expression value, int yieldMarker) {
+        internal YieldExpression(LabelTarget target, Expression? value, int yieldMarker) {
             Target = target;
             _value = value;
             YieldMarker = yieldMarker;
@@ -38,7 +40,7 @@ namespace Microsoft.Scripting.Ast {
         /// <summary>
         /// The value yieled from this expression, if it is a yield return
         /// </summary>
-        public Expression Value {
+        public Expression? Value {
             get { return _value; }
         }
 
@@ -50,7 +52,7 @@ namespace Microsoft.Scripting.Ast {
         public int YieldMarker { get; }
 
         protected override Expression VisitChildren(ExpressionVisitor visitor) {
-            Expression v = visitor.Visit(_value);
+            Expression? v = visitor.Visit(_value);
             if (v == _value) {
                 return this;
             }
@@ -69,7 +71,7 @@ namespace Microsoft.Scripting.Ast {
             ContractUtils.RequiresNotNull(value, nameof(value));
             return MakeYield(target, value, yieldMarker);
         }
-        public static YieldExpression MakeYield(LabelTarget target, Expression value, int yieldMarker) {
+        public static YieldExpression MakeYield(LabelTarget target, Expression? value, int yieldMarker) {
             ContractUtils.RequiresNotNull(target, nameof(target));
             ContractUtils.Requires(target.Type != typeof(void), nameof(target), "generator label must have a non-void type");
             if (value is not null) {
