@@ -11,6 +11,81 @@ using System.Threading;
 namespace Microsoft.Dynamic.Test {
     [TestFixture]
     public class InterpreterTest {
+        private static void AssertSameOutcome<T>(Expression<Func<T, T>> lambda, T argument) {
+            static object Run(Func<T, T> func, T argument) {
+                try {
+                    return func(argument);
+                } catch (ArithmeticException e) {
+                    return e.GetType();
+                }
+            }
+
+            foreach (int threshold in new[] { 0, int.MaxValue }) {
+                var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda, threshold);
+                Assert.That(Run(interpreted, argument), Is.EqualTo(Run(lambda.Compile(), argument)), $"{lambda.Body} with {argument}");
+            }
+        }
+
+        [TestCase(0)]
+        [TestCase(7)]
+        [TestCase(int.MaxValue)]
+        public void CompoundAssignmentTest(int value) {
+            var x = Expression.Parameter(typeof(int), "x");
+            var three = Expression.Constant(3);
+
+            foreach (Expression assignment in new Expression[] {
+                Expression.AddAssign(x, three), Expression.AddAssignChecked(x, three),
+                Expression.SubtractAssign(x, three), Expression.SubtractAssignChecked(x, three),
+                Expression.MultiplyAssign(x, three), Expression.MultiplyAssignChecked(x, three),
+                Expression.DivideAssign(x, three), Expression.ModuloAssign(x, three),
+                Expression.AndAssign(x, three), Expression.OrAssign(x, three), Expression.ExclusiveOrAssign(x, three),
+                Expression.LeftShiftAssign(x, three), Expression.RightShiftAssign(x, three),
+                Expression.PreIncrementAssign(x), Expression.PreDecrementAssign(x),
+                Expression.PostIncrementAssign(x), Expression.PostDecrementAssign(x),
+            }) {
+                // both the value of the assignment and the value of the variable afterwards
+                AssertSameOutcome(Expression.Lambda<Func<int, int>>(assignment, x), value);
+                AssertSameOutcome(Expression.Lambda<Func<int, int>>(Expression.Block(assignment, x), x), value);
+            }
+        }
+
+        public class Counter {
+            public int Field;
+            public int Property { get; set; }
+        }
+
+        [Test]
+        public void CompoundAssignmentTargetTest() {
+            var x = Expression.Parameter(typeof(int), "x");
+            var counter = Expression.Variable(typeof(Counter), "counter");
+            var array = Expression.Variable(typeof(int[]), "array");
+            var increment = Expression.Variable(typeof(Action), "increment");
+
+            foreach (Expression target in new Expression[] {
+                Expression.Field(counter, nameof(Counter.Field)),
+                Expression.Property(counter, nameof(Counter.Property)),
+                Expression.ArrayAccess(array, Expression.Constant(0)),
+            }) {
+                AssertSameOutcome(Expression.Lambda<Func<int, int>>(
+                    Expression.Block(new[] { counter, array },
+                        Expression.Assign(counter, Expression.New(typeof(Counter))),
+                        Expression.Assign(array, Expression.NewArrayBounds(typeof(int), Expression.Constant(1))),
+                        Expression.AddAssign(target, x),
+                        Expression.PostIncrementAssign(target),
+                        Expression.Add(Expression.Multiply(Expression.PreIncrementAssign(target), Expression.Constant(100)), target)
+                    ), x), 5);
+            }
+
+            // a variable captured by a nested lambda
+            AssertSameOutcome(Expression.Lambda<Func<int, int>>(
+                Expression.Block(new[] { increment },
+                    Expression.Assign(increment, Expression.Lambda<Action>(Expression.PreIncrementAssign(x))),
+                    Expression.Invoke(increment),
+                    Expression.Invoke(increment),
+                    x
+                ), x), 5);
+        }
+
         public class TestGc {
             static int cnt = 0;
 
