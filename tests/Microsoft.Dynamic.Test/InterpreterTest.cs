@@ -86,6 +86,69 @@ namespace Microsoft.Dynamic.Test {
                 ), x), 5);
         }
 
+        public struct Point {
+            public int Field;
+            public int Property { get; set; }
+            private int _item;
+            public int this[int index] { get => _item; set => _item = value; }
+        }
+
+        public class PointHolder {
+            public Point Field;
+            public static Point StaticField;
+        }
+
+        [Test]
+        public void CompoundAssignmentOnValueTypeMemberTest() {
+            // not supported yet: failing lets the caller fall back to compiling the lambda
+            var local = Expression.Variable(typeof(Point), "point");
+            var holder = Expression.Variable(typeof(PointHolder), "holder");
+            var array = Expression.Variable(typeof(Point[]), "array");
+            var box = Expression.Variable(typeof(object), "box");
+
+            foreach (Expression instance in new Expression[] {
+                local,
+                Expression.Field(holder, nameof(PointHolder.Field)),
+                Expression.Field(null, typeof(PointHolder), nameof(PointHolder.StaticField)),
+                Expression.ArrayAccess(array, Expression.Constant(0)),
+                Expression.Unbox(box, typeof(Point)),
+            }) {
+                foreach (Expression target in new Expression[] {
+                    Expression.Field(instance, nameof(Point.Field)),
+                    Expression.Property(instance, nameof(Point.Property)),
+                    Expression.Property(instance, "Item", Expression.Constant(0)),
+                }) {
+                    foreach (Expression assignment in new Expression[] {
+                        Expression.AddAssign(target, Expression.Constant(5)),
+                        Expression.PreIncrementAssign(target),
+                        Expression.PostDecrementAssign(target),
+                    }) {
+                        var lambda = Expression.Lambda<Action>(Expression.Block(new[] { local, holder, array, box }, assignment));
+
+                        Assert.Throws<NotImplementedException>(() => Scripting.Generation.CompilerHelpers.LightCompile(lambda), assignment.ToString());
+                    }
+                }
+            }
+        }
+
+        // a value type variable itself, as opposed to its members, can be assigned to
+        [Test]
+        public void CompoundAssignmentOfValueTypeTest() {
+            var x = Expression.Parameter(typeof(decimal), "x");
+            var y = Expression.Variable(typeof(decimal), "y");
+            var lambda = Expression.Lambda<Func<decimal, string>>(
+                Expression.Block(new[] { y },
+                    Expression.Assign(y, x),
+                    Expression.AddAssign(y, Expression.Constant(5m)),
+                    Expression.PreIncrementAssign(y),
+                    Expression.Call(
+                        typeof(string).GetMethod(nameof(string.Concat), new[] { typeof(object), typeof(object) }),
+                        Expression.Convert(x, typeof(object)), Expression.Convert(y, typeof(object)))
+                ), x);
+
+            Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(1m), Is.EqualTo(lambda.Compile()(1m)));
+        }
+
         public class TestGc {
             static int cnt = 0;
 

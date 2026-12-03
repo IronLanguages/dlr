@@ -1512,7 +1512,21 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
+        // compound assignments and increment/decrement assignments
         private void CompileReducibleExpression(Expression expr) {
+            Expression target = expr is BinaryExpression binary ? binary.Left : ((UnaryExpression)expr).Operand;
+            Expression instance = target switch {
+                MemberExpression member => member.Expression,
+                IndexExpression index => index.Object,
+                _ => null
+            };
+
+            // The reduction copies the instance into a temporary variable. The interpreter does not copy
+            // value types there, so it would modify the original, unlike the compiled code.
+            if (instance is not null && instance.Type.IsValueType) {
+                throw new NotImplementedException("Compound assignment to a member of a value type");
+            }
+
             Compile(expr.Reduce());
         }
 
