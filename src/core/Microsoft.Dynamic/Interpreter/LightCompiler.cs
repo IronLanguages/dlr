@@ -1123,8 +1123,24 @@ namespace Microsoft.Scripting.Interpreter {
             CompileBlockEnd(end);
         }
 
+        // A fault block is a handler which catches everything, runs the block and rethrows.
+        private static TryExpression ReduceFault(TryExpression node) {
+            Expression body = node.Type == typeof(void) && node.Body.Type != typeof(void)
+                ? Expression.Block(typeof(void), node.Body)
+                : node.Body;
+
+            return Expression.MakeTry(node.Type, body, null, null, new[] {
+                Expression.Catch(typeof(Exception), Expression.Block(node.Type, node.Fault, Expression.Rethrow(node.Type)))
+            });
+        }
+
         private void CompileTryExpression(Expression expr) {
             var node = (TryExpression)expr;
+
+            if (node.Fault is not null) {
+                Compile(ReduceFault(node));
+                return;
+            }
 
             BranchLabel end = Instructions.MakeLabel();
             BranchLabel gotoEnd = Instructions.MakeLabel();
@@ -1214,10 +1230,6 @@ namespace Microsoft.Scripting.Interpreter {
                     PopLabelBlock(LabelScopeKind.Catch);
                 
                     _locals.UndefineLocal(local, Instructions.Count);
-                }
-
-                if (node.Fault is not null) {
-                    throw new NotImplementedException();
                 }
             }
             
