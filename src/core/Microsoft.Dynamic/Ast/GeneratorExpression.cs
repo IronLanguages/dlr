@@ -70,7 +70,7 @@ namespace Microsoft.Scripting.Ast {
             if (b == _body) {
                 return this;
             }
-            return Utils.Generator(_name, _target, b, Type);
+            return Utils.Generator(_name, _target, b, Type, RewriteAssignments);
         }
 
         internal bool IsEnumerable => Utils.IsEnumerableType(Type);
