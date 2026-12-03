@@ -258,6 +258,51 @@ namespace Microsoft.Dynamic.Test {
             Assert.That(tested, Is.GreaterThan(0));
         }
 
+        private static void AssertCoalesce<TLeft, TRight, TResult>(TLeft left, TRight right) {
+            var x = Expression.Parameter(typeof(TLeft), "x");
+            var y = Expression.Parameter(typeof(TRight), "y");
+            var lambda = Expression.Lambda<Func<TLeft, TRight, TResult>>(Expression.Coalesce(x, y), x, y);
+
+            Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(left, right), Is.EqualTo(lambda.Compile()(left, right)));
+        }
+
+        [Test]
+        public void NullableCoalesceTest() {
+            AssertCoalesce<int?, int, int>(1, 2);
+            AssertCoalesce<int?, int, int>(null, 2);
+            AssertCoalesce<int?, int?, int?>(1, null);
+            AssertCoalesce<int?, int?, int?>(null, null);
+            AssertCoalesce<int?, long, long>(1, 2);
+            AssertCoalesce<int?, long, long>(null, 2);
+            AssertCoalesce<int?, long?, long?>(1, 2);
+            AssertCoalesce<int?, double, double>(1, 2.5);
+            AssertCoalesce<int?, object, object>(1, "a");
+            AssertCoalesce<int?, object, object>(null, "a");
+            AssertCoalesce<bool?, bool, bool>(false, true);
+            AssertCoalesce<DayOfWeek?, DayOfWeek, DayOfWeek>(DayOfWeek.Monday, DayOfWeek.Friday);
+        }
+
+        [Test]
+        public void NestedNullableCoalesceTest() {
+            // a try block saves the stack depth, so the depth after a coalescing has to be tracked correctly
+            var x = Expression.Parameter(typeof(int?), "x");
+            var coalesce = Expression.Coalesce(x, Expression.Constant(2L));
+            var lambda = Expression.Lambda<Func<int?, long>>(
+                Expression.Add(
+                    Expression.Add(Expression.Constant(100L), coalesce),
+                    Expression.TryCatch(
+                        Expression.Throw(Expression.New(typeof(InvalidOperationException)), typeof(long)),
+                        Expression.Catch(typeof(InvalidOperationException), coalesce)
+                    )
+                ),
+                x
+            );
+
+            var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda);
+            Assert.That(interpreted(1), Is.EqualTo(102L));
+            Assert.That(interpreted(null), Is.EqualTo(104L));
+        }
+
         private sealed class IdentityBinder : CallSiteBinder {
             public override Expression Bind(object[] args, System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression> parameters, LabelTarget returnLabel)
                 => Expression.Return(returnLabel, parameters[0]);

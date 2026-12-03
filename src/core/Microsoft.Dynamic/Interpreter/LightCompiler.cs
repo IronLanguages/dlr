@@ -1433,20 +1433,23 @@ namespace Microsoft.Scripting.Interpreter {
         private void CompileCoalesceBinaryExpression(Expression expr) {
             var node = (BinaryExpression)expr;
 
-            if (TypeUtils.IsNullableType(node.Left.Type)) {
-                throw new NotImplementedException();
-            }
-
             if (node.Conversion is not null) {
                 throw new NotImplementedException();
             }
 
             var leftNotNull = Instructions.MakeLabel();
+            var end = Instructions.MakeLabel();
             Compile(node.Left);
             Instructions.EmitCoalescingBranch(leftNotNull);
             Instructions.EmitPop();
             Compile(node.Right);
+            Instructions.EmitBranch(end, true, true);
             Instructions.MarkLabel(leftNotNull);
+            // the value of a nullable operand may need a conversion, e.g. int? ?? long
+            if (TypeUtils.IsNullableType(node.Left.Type)) {
+                CompileConvertToType(TypeUtils.GetNonNullableType(node.Left.Type), TypeUtils.GetNonNullableType(node.Type), false);
+            }
+            Instructions.MarkLabel(end);
         }
 
         private void CompileInvocationExpression(Expression expr) {
