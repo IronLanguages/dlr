@@ -43,19 +43,18 @@ namespace Microsoft.Dynamic.Test {
                     Expression.Throw(Expression.New(typeof(InvalidOperationException)), typeof(int)),
                     Expression.Constant(1)));
 
-            foreach (Expression fault in new Expression[] {
-                Expression.TryFault(body, Log("fault")),
-                Expression.Block(typeof(int), Expression.MakeTry(typeof(void), body, null, Log("fault"), null), Expression.Constant(2)),
+            // .NET Framework cannot compile fault blocks, so there is no compiled lambda to compare with
+            foreach (var (fault, successResult) in new (Expression, int)[] {
+                (Expression.TryFault(body, Log("fault")), 1),
+                (Expression.Block(typeof(int), Expression.MakeTry(typeof(void), body, null, Log("fault"), null), Expression.Constant(2)), 2),
             }) {
                 var lambda = Expression.Lambda<Func<List<string>, int>>(
                     Expression.TryCatch(fault, Expression.Catch(typeof(InvalidOperationException), Expression.Block(Log("catch"), Expression.Constant(-1)))),
                     log);
-                var expected = new List<string>();
                 var actual = new List<string>();
-                int result = lambda.Compile()(expected);
 
-                Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(actual), Is.EqualTo(result));
-                Assert.That(actual, Is.EqualTo(expected));
+                Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(actual), Is.EqualTo(fail ? -1 : successResult));
+                Assert.That(actual, Is.EqualTo(fail ? new[] { "body", "fault", "catch" } : new[] { "body" }));
             }
         }
 
