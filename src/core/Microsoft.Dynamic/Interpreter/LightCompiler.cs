@@ -1154,9 +1154,10 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             PushLabelBlock(LabelScopeKind.Try);
-            Compile(node.Body);
+            // the values of the bodies of a void expression are discarded
+            bool hasValue = node.Type != typeof(void);
+            Compile(node.Body, !hasValue);
 
-            bool hasValue = node.Body.Type != typeof(void);
             int tryEnd = Instructions.Count;
 
             // handlers jump here:
@@ -1217,12 +1218,11 @@ namespace Microsoft.Scripting.Interpreter {
                     int handlerStart = Instructions.Count;
 
                     CompileSetVariable(parameter, true);
-                    Compile(handler.Body);
+                    Compile(handler.Body, !hasValue);
 
                     _exceptionForRethrowStack.Pop();
 
                     // keep the value of the body on the stack:
-                    Debug.Assert(hasValue == (handler.Body.Type != typeof(void)));
                     Instructions.EmitLeaveExceptionHandler(hasValue, gotoEnd);
 
                     _handlers.Add(new ExceptionHandler(tryStart, tryEnd, handlerLabel, handlerStart, handler.Test));
