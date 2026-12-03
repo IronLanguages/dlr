@@ -42,6 +42,41 @@ namespace Microsoft.Dynamic.Test {
             Scripting.Generation.CompilerHelpers.LightCompile(lambda).DynamicInvoke();
         }
 
+        private static void AssertSameAsCompiled(LambdaExpression lambda, params object[] args) {
+            object expected = lambda.Compile().DynamicInvoke(args);
+
+            Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda).DynamicInvoke(args), Is.EqualTo(expected), $"{lambda} with ({string.Join(", ", args)})");
+        }
+
+        [Test]
+        public void LiftedUserDefinedOperatorTest() {
+            var x = Expression.Parameter(typeof(decimal?), "x");
+            var y = Expression.Parameter(typeof(decimal?), "y");
+            object[] values = { null, 1m, 2m };
+
+            foreach (object a in values) {
+                foreach (Func<Expression, Expression> unary in new Func<Expression, Expression>[] {
+                    Expression.Negate, Expression.UnaryPlus, Expression.Increment, Expression.Decrement
+                }) {
+                    AssertSameAsCompiled(Expression.Lambda(unary(x), x), a);
+                }
+
+                foreach (object b in values) {
+                    foreach (ExpressionType type in new[] {
+                        ExpressionType.Add, ExpressionType.Subtract, ExpressionType.Multiply, ExpressionType.Divide, ExpressionType.Modulo,
+                        ExpressionType.Equal, ExpressionType.NotEqual, ExpressionType.LessThan, ExpressionType.LessThanOrEqual,
+                        ExpressionType.GreaterThan, ExpressionType.GreaterThanOrEqual
+                    }) {
+                        AssertSameAsCompiled(Expression.Lambda(Expression.MakeBinary(type, x, y), x, y), a, b);
+                    }
+
+                    foreach (ExpressionType type in new[] { ExpressionType.Equal, ExpressionType.NotEqual, ExpressionType.LessThan }) {
+                        AssertSameAsCompiled(Expression.Lambda(Expression.MakeBinary(type, x, y, liftToNull: true, method: null), x, y), a, b);
+                    }
+                }
+            }
+        }
+
         public struct MutableStruct {
             public int Field;
         }
