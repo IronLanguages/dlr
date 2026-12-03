@@ -264,7 +264,7 @@ namespace Microsoft.Scripting.Utils {
                 return false;
             }
 
-            return target.Equals(obj);
+            return ReferenceEquals(target, obj);
         }
     }
 
@@ -277,7 +277,8 @@ namespace Microsoft.Scripting.Utils {
             if (y is WeakObject wy)
                 y = (T?)wy.Target;
 
-            return Object.Equals(x, y);
+            // keys are compared by identity, consistently with their hash codes
+            return ReferenceEquals(x, y);
         }
 
         int IEqualityComparer<T>.GetHashCode(T obj) {
