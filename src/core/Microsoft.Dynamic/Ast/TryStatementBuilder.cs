@@ -196,52 +196,6 @@ namespace Microsoft.Scripting.Ast {
         }
     }
 
-#if TODO // better support for fault in interpreter
-    public class TryFaultExpression : Expression, IInstructionProvider {
-        private readonly Expression _body;
-        private readonly Expression _fault;
-
-        internal TryFaultExpression(Expression body, Expression fault) {
-            _body = body;
-            _fault = fault;
-        }
-
-        protected override ExpressionType NodeTypeImpl() {
-            return ExpressionType.Extension;
-        }
-
-        protected override Type/*!*/ TypeImpl() {
-            return _body.Type;
-        }
-
-        public override bool CanReduce {
-            get {
-                return true;
-            }
-        }
-
-        public override Expression/*!*/ Reduce() {
-            return Expression.TryCatch(
-                _body,
-                Expression.Catch(typeof(Exception), Expression.Block(_fault, Expression.Rethrow(_body.Type)))
-            );
-        }
-
-        protected override Expression VisitChildren(ExpressionVisitor visitor) {
-            Expression body = visitor(_body);
-            Expression fault = visitor(_fault);
-            if (body != _body || fault != _fault) {
-                return new TryFaultExpression(body, fault);
-            }
-
-            return this;
-        }
-
-        public void AddInstructions(LightCompiler compiler) {
-            compiler.Compile(Expression.TryFault(_body, _fault));
-        }
-    }
-#endif
 
     public partial class Utils {
         public static TryStatementBuilder Try(Expression body) {
