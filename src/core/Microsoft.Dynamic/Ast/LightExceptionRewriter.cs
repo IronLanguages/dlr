@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -20,13 +22,13 @@ namespace Microsoft.Scripting.Ast {
     /// Internal re-writer class which creates code which is light exception aware.
     /// </summary>
     internal sealed class LightExceptionRewriter : DynamicExpressionVisitor {
-        private LabelTarget _currentHandler;    // current label we should branch to when an exception is found
-        private ParameterExpression _rethrow;   // current exception variable that we will rethrow
+        private LabelTarget? _currentHandler;    // current label we should branch to when an exception is found
+        private ParameterExpression? _rethrow;   // current exception variable that we will rethrow
 
         private static readonly ParameterExpression _lastValue = Expression.Parameter(typeof(object), "$lastValue");
         private static readonly ReadOnlyCollection<ParameterExpression> _lastValueParamArray = new ReadOnlyCollectionBuilder<ParameterExpression>(1) { _lastValue }.ToReadOnlyCollection();
         private static readonly Expression _isLightExExpr = Expression.Call(new Func<Exception, bool>(LightExceptions.IsLightException).GetMethodInfo(), _lastValue);
-        private static readonly Expression _lastException = Expression.Call(new Func<object, Exception>(LightExceptions.GetLightException).GetMethodInfo(), _lastValue);
+        private static readonly Expression _lastException = Expression.Call(new Func<object?, Exception?>(LightExceptions.GetLightException).GetMethodInfo(), _lastValue);
         private readonly LabelTarget _returnLabel = Expression.Label(typeof(object), GetEhLabelName("ehUnwind"));
 #if DEBUG
         private static int _curLabel;
@@ -156,7 +158,7 @@ namespace Microsoft.Scripting.Ast {
             // we don't yet support re-writing finally bodies for light exceptions
             var body = Visit(node.Body);
             if (body != node.Body) {
-                return RewriteTryFinally(body, node.Finally);
+                return RewriteTryFinally(body, node.Finally!); // a try without handlers or fault has a finally
             }
 
             return node;
@@ -194,7 +196,7 @@ namespace Microsoft.Scripting.Ast {
 
         protected override Expression VisitUnary(UnaryExpression node) {
             if (node.NodeType == ExpressionType.Throw) {
-                Expression exception = node.Operand ?? _rethrow;
+                Expression exception = node.Operand ?? _rethrow ?? throw new InvalidOperationException("Rethrow statement is valid only inside a catch block.");
 
                 return Expression.Block(
                     Expression.Assign(_lastValue, LightExceptions.Throw(Visit(exception))),
@@ -207,7 +209,7 @@ namespace Microsoft.Scripting.Ast {
         
         private Expression RewriteTryBody(TryExpression node, LabelTarget ehLabel) {
             Expression body;
-            LabelTarget prevHandler = _currentHandler;
+            LabelTarget? prevHandler = _currentHandler;
             _currentHandler = ehLabel;
             try {
                 body = Visit(node.Body);
@@ -223,7 +225,7 @@ namespace Microsoft.Scripting.Ast {
             for (int i = 0; i < node.Handlers.Count; i++) {
                 var handler = node.Handlers[i];
 
-                ParameterExpression oldRethrow = _rethrow;
+                ParameterExpression? oldRethrow = _rethrow;
                 try {
                     if (handler.Variable is null) {
                         ParameterExpression rethrow = _rethrow = Expression.Parameter(handler.Test, "$exception");
@@ -258,7 +260,7 @@ namespace Microsoft.Scripting.Ast {
             if (realCatch) {
                 return Expression.Block(
                     Expression.Call(
-                        typeof(ScriptingRuntimeHelpers).GetMethod(nameof(ScriptingRuntimeHelpers.NoteException)),
+                        typeof(ScriptingRuntimeHelpers).GetMethod(nameof(ScriptingRuntimeHelpers.NoteException))!,
                         exception
                     ),
                     expression
@@ -335,10 +337,12 @@ namespace Microsoft.Scripting.Ast {
             
             for (int i = handlers.Length - 1; i >= 0; i--) {
                 var curHandler = handlers[i];
+                ParameterExpression? variable = curHandler.Variable;
+                Assert.NotNull(variable); // VisitHandlers gives every handler a variable
 
                 Expression test = Expression.NotEqual(
                     Expression.Assign(
-                        curHandler.Variable,
+                        variable,
                         Expression.TypeAs(_lastException, curHandler.Test)
                     ),
                     Expression.Constant(null)
@@ -352,7 +356,7 @@ namespace Microsoft.Scripting.Ast {
                 }
 
                 rethrow = Expression.Block(
-                    new[] { curHandler.Variable },
+                    new[] { variable },
                     Expression.Condition(
                         test,
                         Utils.Convert(handlers[i].Body, typeof(object)),
@@ -386,9 +390,10 @@ namespace Microsoft.Scripting.Ast {
         private sealed class LightExceptionCheckExpression : Expression, IInstructionProvider {
             private readonly Type _retType;
             private readonly LabelTarget _target;
-            private readonly Expression _lastValue, _expr;
+            private readonly Expression _expr;
+            private readonly Expression? _lastValue;
 
-            public LightExceptionCheckExpression(Expression expr, Type retType, LabelTarget currentHandler, ParameterExpression lastValue) {
+            public LightExceptionCheckExpression(Expression expr, Type retType, LabelTarget currentHandler, ParameterExpression? lastValue) {
                 _expr = expr;
                 _retType = retType;
                 _target = currentHandler;

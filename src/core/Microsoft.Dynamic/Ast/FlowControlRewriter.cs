@@ -2,12 +2,15 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Linq.Expressions;
 
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Scripting.Utils;
 using AstUtils = Microsoft.Scripting.Ast.Utils;
 
@@ -64,6 +67,7 @@ namespace Microsoft.Scripting.Ast {
             // Is this block a finally?
             internal bool InFinally;
             // Does this block need flow control?
+            [MemberNotNullWhen(true, nameof(FlowLabel))]
             internal bool HasFlow {
                 get { return FlowLabel is not null; }
             }
@@ -74,17 +78,17 @@ namespace Microsoft.Scripting.Ast {
 
             // These two properties tell us what we need to emit in the flow control
             // (if anything)
-            internal HashSet<LabelTarget> NeedFlowLabels;
+            internal readonly HashSet<LabelTarget> NeedFlowLabels = new();
 
             // To emit a jump that we can't do in IL, we set the state variable
             // and then jump to FlowLabel. It's up to the code at FlowLabel to
             // handle the jump
-            internal LabelTarget FlowLabel;
+            internal LabelTarget? FlowLabel;
         }
 
         private readonly struct LabelInfo {
             internal readonly int FlowState;
-            internal readonly ParameterExpression Variable;
+            internal readonly ParameterExpression? Variable;
 
             internal LabelInfo(int index, Type varType) {
                 FlowState = index;
@@ -98,7 +102,10 @@ namespace Microsoft.Scripting.Ast {
 
         private readonly Dictionary<LabelTarget, LabelInfo> _labels = new();
         private readonly Stack<BlockInfo> _blocks = new();
-        private ParameterExpression _flowVariable;
+        private ParameterExpression? _flowVariable;
+
+        // Created on first use; Reduce declares it if it was used
+        private ParameterExpression FlowVariable => _flowVariable ??= Expression.Variable(typeof(int), "$flow");
 
         // Rewriter entry point
         internal Expression Reduce(Expression node) {
@@ -119,12 +126,9 @@ namespace Microsoft.Scripting.Ast {
             return node;
         }
 
-        private void EnsureFlow(BlockInfo block) {
-            _flowVariable ??= Expression.Variable(typeof(int), "$flow");
-            if (!block.HasFlow) {
-                block.FlowLabel = Expression.Label();
-                block.NeedFlowLabels = new HashSet<LabelTarget>();
-            }
+        // Returns the label of the flow control of the block
+        private static LabelTarget EnsureFlow(BlockInfo block) {
+            return block.FlowLabel ??= Expression.Label();
         }
 
         private LabelInfo EnsureLabelInfo(LabelTarget target) {
@@ -159,11 +163,11 @@ namespace Microsoft.Scripting.Ast {
             // Visit finally/fault block first
             BlockInfo block = new BlockInfo { InFinally = true };
             _blocks.Push(block);
-            Expression @finally = Visit(node.Finally);
-            Expression fault = Visit(node.Fault);
+            Expression? @finally = Visit(node.Finally);
+            Expression? fault = Visit(node.Fault);
             block.InFinally = false;
 
-            LabelTarget finallyEnd = block.FlowLabel;
+            LabelTarget? finallyEnd = block.FlowLabel;
             if (finallyEnd is not null) {
                 // Make a new target, which will be emitted after the try
                 block.FlowLabel = Expression.Label();
@@ -261,7 +265,7 @@ namespace Microsoft.Scripting.Ast {
             var cases = block.NeedFlowLabels.Map(
                 target => Expression.SwitchCase(MakeFlowJump(target), AstUtils.Constant(_labels[target].FlowState))
             );
-            return Expression.Switch(_flowVariable, null, null, new ReadOnlyCollection<SwitchCase>(cases));
+            return Expression.Switch(FlowVariable, null, null, new ReadOnlyCollection<SwitchCase>(cases));
         }
 
         // Determine if we can break directly to the label, or if we need to dispatch again
@@ -273,16 +277,16 @@ namespace Microsoft.Scripting.Ast {
                     break;
                 }
                 if (block.InFinally || block.HasFlow) {
-                    EnsureFlow(block);
+                    LabelTarget flowLabel = EnsureFlow(block);
                     block.NeedFlowLabels.Add(target);
                     // If we need to go through another finally, just jump
                     // to its flow label
-                    return Expression.Goto(block.FlowLabel);
+                    return Expression.Goto(flowLabel);
                 }
             }
             // Got here without needing flow, reset the flag and emit the real goto
             return Expression.Block(
-                Expression.Assign(_flowVariable, AstUtils.Constant(0)),
+                Expression.Assign(FlowVariable, AstUtils.Constant(0)),
                 Expression.Goto(target, _labels[target].Variable)
             );
         }
@@ -293,17 +297,17 @@ namespace Microsoft.Scripting.Ast {
                     break;
                 }
                 if (block.InFinally || block.HasFlow) {
-                    EnsureFlow(block);
+                    LabelTarget flowLabel = EnsureFlow(block);
                     block.NeedFlowLabels.Add(node.Target);
                     LabelInfo info = EnsureLabelInfo(node.Target);
 
-                    var assignFlow = Expression.Assign(_flowVariable, AstUtils.Constant(info.FlowState));
-                    var gotoFlow = Expression.Goto(block.FlowLabel, node.Type);
+                    var assignFlow = Expression.Assign(FlowVariable, AstUtils.Constant(info.FlowState));
+                    var gotoFlow = Expression.Goto(flowLabel, node.Type);
                     Expression value;
                     if (info.Variable is null) {
                         value = node.Value ?? Utils.Empty();
                     } else {
-                        value = Expression.Assign(info.Variable, node.Value);
+                        value = Expression.Assign(info.Variable, node.Value!); // a goto to a label of a non-void type has a value
                     }
                     return Expression.Block(value, assignFlow, gotoFlow);
                 }
@@ -351,7 +355,7 @@ namespace Microsoft.Scripting.Ast {
             return base.VisitBlock(node);
         }
 
-        protected override LabelTarget VisitLabelTarget(LabelTarget node) {
+        protected override LabelTarget? VisitLabelTarget(LabelTarget? node) {
             if (node is not null) {
                 EnsureLabelInfo(node);
                 _blocks.Peek().LabelDefs.Add(node);

@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Linq.Expressions;
 
 using System;
@@ -42,7 +44,7 @@ namespace Microsoft.Scripting.Ast {
         #region IInstructionProvider Members
 
         public virtual void AddInstructions(LightCompiler compiler) {
-            Instruction instr = DynamicInstructionN.CreateUntypedInstruction(_binder, ArgumentCount);
+            Instruction? instr = DynamicInstructionN.CreateUntypedInstruction(_binder, ArgumentCount);
             if (instr is null) {
                 if (_binder is not ILightCallSiteBinder lightBinder || !lightBinder.AcceptsArgumentArray) {
                     compiler.Compile(Reduce());
@@ -529,7 +531,7 @@ namespace Microsoft.Scripting.Ast {
         }
 
         protected override Expression VisitChildren(ExpressionVisitor visitor) {
-            Expression[] newArgs = null;
+            Expression[]? newArgs = null;
             for (int i = 0; i < _args.Count; i++) {
                 var newNode = visitor.Visit(_args[i]);
                 if (newNode != _args[i]) {
@@ -633,7 +635,7 @@ namespace Microsoft.Scripting.Ast {
                 case 2: return LightDynamic(binder, returnType, arguments.Expression0, arguments.Expression1);
                 case 3: return LightDynamic(binder, returnType, arguments.Expression0, arguments.Expression1, arguments.Expression2);
                 case 4: return LightDynamic(binder, returnType, arguments.Expression0, arguments.Expression1, arguments.Expression2, arguments.Expression3);
-                default: return LightDynamic(binder, returnType, arguments.Expressions);
+                default: return LightDynamic(binder, returnType, arguments.Expressions ?? throw new ArgumentException(Strings.NonEmptyCollectionRequired, nameof(arguments)));
             }
         }
     }

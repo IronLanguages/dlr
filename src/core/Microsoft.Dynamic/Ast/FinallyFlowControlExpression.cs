@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Linq.Expressions;
 
 using System;
@@ -24,7 +26,7 @@ namespace Microsoft.Scripting.Ast {
     /// </summary>
     public sealed class FinallyFlowControlExpression : Expression, IInstructionProvider {
         private readonly Expression _body;
-        private Expression _reduced;
+        private Expression? _reduced;
 
         internal FinallyFlowControlExpression(Expression body) {
             _body = body;
