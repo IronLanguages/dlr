@@ -30,6 +30,42 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TryFaultTest(bool fail) {
+            var log = Expression.Parameter(typeof(List<string>), "log");
+            Expression Log(string message) =>
+                Expression.Call(log, typeof(List<string>).GetMethod(nameof(List<string>.Add)), Expression.Constant(message));
+
+            var body = Expression.Block(
+                Log("body"),
+                Expression.Condition(Expression.Constant(fail),
+                    Expression.Throw(Expression.New(typeof(InvalidOperationException)), typeof(int)),
+                    Expression.Constant(1)));
+
+            foreach (var (fault, successResult) in new (Expression, int)[] {
+                (Expression.TryFault(body, Log("fault")), 1),
+                (Expression.Block(typeof(int), Expression.MakeTry(typeof(void), body, null, Log("fault"), null), Expression.Constant(2)), 2),
+            }) {
+                var lambda = Expression.Lambda<Func<List<string>, int>>(
+                    Expression.TryCatch(fault, Expression.Catch(typeof(InvalidOperationException), Expression.Block(Log("catch"), Expression.Constant(-1)))),
+                    log);
+                var actual = new List<string>();
+
+                Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(actual), Is.EqualTo(fail ? -1 : successResult));
+                Assert.That(actual, Is.EqualTo(fail ? new[] { "body", "fault", "catch" } : new[] { "body" }));
+
+#if NET
+                // .NET Framework cannot compile fault blocks
+                var expected = new List<string>();
+                int result = lambda.Compile()(expected);
+
+                Assert.That(result, Is.EqualTo(fail ? -1 : successResult));
+                Assert.That(actual, Is.EqualTo(expected));
+#endif
+            }
+        }
+
         [Test]
         public void PopTest() {
             // Equal gets converted to an EqualReference instruction which does two pops and a push.
