@@ -11,6 +11,144 @@ using System.Threading;
 namespace Microsoft.Dynamic.Test {
     [TestFixture]
     public class InterpreterTest {
+        private static void AssertSameOutcome<T>(Expression<Func<T, T>> lambda, T argument) {
+            static object Run(Func<T, T> func, T argument) {
+                try {
+                    return func(argument);
+                } catch (ArithmeticException e) {
+                    return e.GetType();
+                }
+            }
+
+            foreach (int threshold in new[] { 0, int.MaxValue }) {
+                var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda, threshold);
+                Assert.That(Run(interpreted, argument), Is.EqualTo(Run(lambda.Compile(), argument)), $"{lambda.Body} with {argument}");
+            }
+        }
+
+        [TestCase(0)]
+        [TestCase(7)]
+        [TestCase(int.MaxValue)]
+        public void CompoundAssignmentTest(int value) {
+            var x = Expression.Parameter(typeof(int), "x");
+            var three = Expression.Constant(3);
+
+            foreach (Expression assignment in new Expression[] {
+                Expression.AddAssign(x, three), Expression.AddAssignChecked(x, three),
+                Expression.SubtractAssign(x, three), Expression.SubtractAssignChecked(x, three),
+                Expression.MultiplyAssign(x, three), Expression.MultiplyAssignChecked(x, three),
+                Expression.DivideAssign(x, three), Expression.ModuloAssign(x, three),
+                Expression.AndAssign(x, three), Expression.OrAssign(x, three), Expression.ExclusiveOrAssign(x, three),
+                Expression.LeftShiftAssign(x, three), Expression.RightShiftAssign(x, three),
+                Expression.PreIncrementAssign(x), Expression.PreDecrementAssign(x),
+                Expression.PostIncrementAssign(x), Expression.PostDecrementAssign(x),
+            }) {
+                // both the value of the assignment and the value of the variable afterwards
+                AssertSameOutcome(Expression.Lambda<Func<int, int>>(assignment, x), value);
+                AssertSameOutcome(Expression.Lambda<Func<int, int>>(Expression.Block(assignment, x), x), value);
+            }
+        }
+
+        public class Counter {
+            public int Field;
+            public int Property { get; set; }
+        }
+
+        [Test]
+        public void CompoundAssignmentTargetTest() {
+            var x = Expression.Parameter(typeof(int), "x");
+            var counter = Expression.Variable(typeof(Counter), "counter");
+            var array = Expression.Variable(typeof(int[]), "array");
+            var increment = Expression.Variable(typeof(Action), "increment");
+
+            foreach (Expression target in new Expression[] {
+                Expression.Field(counter, nameof(Counter.Field)),
+                Expression.Property(counter, nameof(Counter.Property)),
+                Expression.ArrayAccess(array, Expression.Constant(0)),
+            }) {
+                AssertSameOutcome(Expression.Lambda<Func<int, int>>(
+                    Expression.Block(new[] { counter, array },
+                        Expression.Assign(counter, Expression.New(typeof(Counter))),
+                        Expression.Assign(array, Expression.NewArrayBounds(typeof(int), Expression.Constant(1))),
+                        Expression.AddAssign(target, x),
+                        Expression.PostIncrementAssign(target),
+                        Expression.Add(Expression.Multiply(Expression.PreIncrementAssign(target), Expression.Constant(100)), target)
+                    ), x), 5);
+            }
+
+            // a variable captured by a nested lambda
+            AssertSameOutcome(Expression.Lambda<Func<int, int>>(
+                Expression.Block(new[] { increment },
+                    Expression.Assign(increment, Expression.Lambda<Action>(Expression.PreIncrementAssign(x))),
+                    Expression.Invoke(increment),
+                    Expression.Invoke(increment),
+                    x
+                ), x), 5);
+        }
+
+        public struct Point {
+            public int Field;
+            public int Property { get; set; }
+            private int _item;
+            public int this[int index] { get => _item; set => _item = value; }
+        }
+
+        public class PointHolder {
+            public Point Field;
+            public static Point StaticField;
+        }
+
+        [Test]
+        public void CompoundAssignmentOnValueTypeMemberTest() {
+            // not supported yet: failing lets the caller fall back to compiling the lambda
+            var local = Expression.Variable(typeof(Point), "point");
+            var holder = Expression.Variable(typeof(PointHolder), "holder");
+            var array = Expression.Variable(typeof(Point[]), "array");
+            var box = Expression.Variable(typeof(object), "box");
+
+            foreach (Expression instance in new Expression[] {
+                local,
+                Expression.Field(holder, nameof(PointHolder.Field)),
+                Expression.Field(null, typeof(PointHolder), nameof(PointHolder.StaticField)),
+                Expression.ArrayAccess(array, Expression.Constant(0)),
+                Expression.Unbox(box, typeof(Point)),
+            }) {
+                foreach (Expression target in new Expression[] {
+                    Expression.Field(instance, nameof(Point.Field)),
+                    Expression.Property(instance, nameof(Point.Property)),
+                    Expression.Property(instance, "Item", Expression.Constant(0)),
+                }) {
+                    foreach (Expression assignment in new Expression[] {
+                        Expression.AddAssign(target, Expression.Constant(5)),
+                        Expression.PreIncrementAssign(target),
+                        Expression.PostDecrementAssign(target),
+                    }) {
+                        var lambda = Expression.Lambda<Action>(Expression.Block(new[] { local, holder, array, box }, assignment));
+
+                        Assert.Throws<NotImplementedException>(() => Scripting.Generation.CompilerHelpers.LightCompile(lambda), assignment.ToString());
+                    }
+                }
+            }
+        }
+
+        // a value type variable itself, as opposed to its members, can be assigned to
+        [Test]
+        public void CompoundAssignmentOfValueTypeTest() {
+            var x = Expression.Parameter(typeof(decimal), "x");
+            var y = Expression.Variable(typeof(decimal), "y");
+            var lambda = Expression.Lambda<Func<decimal, string>>(
+                Expression.Block(new[] { y },
+                    Expression.Assign(y, x),
+                    Expression.AddAssign(y, Expression.Constant(5m)),
+                    Expression.PreIncrementAssign(y),
+                    Expression.Call(
+                        typeof(string).GetMethod(nameof(string.Concat), new[] { typeof(object), typeof(object) }),
+                        Expression.Convert(x, typeof(object)), Expression.Convert(y, typeof(object)))
+                ), x);
+
+            Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(1m), Is.EqualTo(lambda.Compile()(1m)));
+        }
+
         public class TestGc {
             static int cnt = 0;
 
