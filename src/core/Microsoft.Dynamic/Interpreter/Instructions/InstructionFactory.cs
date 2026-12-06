@@ -28,9 +28,10 @@ namespace Microsoft.Scripting.Interpreter {
             { typeof(string), InstructionFactory<string>.Factory },
             { typeof(BigInteger), InstructionFactory<BigInteger>.Factory }
         };
+        private static readonly Lock _lock = new();
 
         internal static InstructionFactory GetFactory(Type type) {
-            lock (_factories) {
+            lock (_lock) {
                 if (!_factories.TryGetValue(type, out InstructionFactory factory)) {
                     factory = (InstructionFactory)typeof(InstructionFactory<>).MakeGenericType(type).GetDeclaredField("Factory").GetValue(null);
                     _factories[type] = factory;
