@@ -144,7 +144,8 @@ namespace Microsoft.Scripting.Debugging {
             MSAst.Expression debuggableBody = TransformToDebuggableBody(body);
 
             // Get the generator factory lambda
-            MSAst.LambdaExpression generatorFactoryLambda = CreateGeneratorFactoryLambda(generatorBody);
+            // (assignments keep the left-to-right evaluation of the original lambda across the yields added at debug points)
+            MSAst.LambdaExpression generatorFactoryLambda = CreateGeneratorFactoryLambda(generatorBody, rewriteAssignments: true);
 
             // Create FunctionInfo object
             CreateFunctionInfo(generatorFactoryLambda);
@@ -187,7 +188,7 @@ namespace Microsoft.Scripting.Debugging {
             MSAst.Expression generatorBody = TransformToGeneratorBody(body);
 
             // Get the generator factory lambda
-            MSAst.LambdaExpression generatorFactoryLambda = CreateGeneratorFactoryLambda(generatorBody);
+            MSAst.LambdaExpression generatorFactoryLambda = CreateGeneratorFactoryLambda(generatorBody, generator.RewriteAssignments);
 
             // Create FunctionInfo object
             CreateFunctionInfo(generatorFactoryLambda);
@@ -639,7 +640,7 @@ namespace Microsoft.Scripting.Debugging {
                 _lambdaParams);
         }
 
-        private MSAst.LambdaExpression CreateGeneratorFactoryLambda(MSAst.Expression generatorBody) {
+        private MSAst.LambdaExpression CreateGeneratorFactoryLambda(MSAst.Expression generatorBody, bool rewriteAssignments) {
             MSAst.Expression body = Ast.Block(
                 Ast.Call(
                     typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.ReplaceLiftedLocals)),
@@ -677,6 +678,7 @@ namespace Microsoft.Scripting.Debugging {
                     body
                 ),
                 _alias,
+                rewriteAssignments,
                 _generatorParams);
         }
 
