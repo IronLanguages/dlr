@@ -10,6 +10,8 @@ using NUnit.Framework;
 
 using Assert = NUnit.Framework.Assert;
 
+#pragma warning disable CS0618 // WeakDictionary is obsolete
+
 namespace Microsoft.Dynamic.Test {
     [TestFixture]
     public class WeakDictionaryTest {

@@ -24,28 +24,23 @@ namespace Microsoft.Scripting.Runtime {
         private const int TargetIndex = 0;
         private const int CallSiteIndex = 1;
         private const int ConvertSiteIndex = 2;
-        private static readonly object TargetPlaceHolder = new();
-        private static readonly object CallSitePlaceHolder = new();
-        private static readonly object ConvertSitePlaceHolder = new();
 
         // to enable:
         // function x() { }
-        // someClass.someEvent += delegateType(x) 
-        // someClass.someEvent -= delegateType(x) 
+        // someClass.someEvent += delegateType(x)
+        // someClass.someEvent -= delegateType(x)
         //
         // We need to avoid re-creating the closure because the delegates won't
         // compare equal when removing the delegate if they have different closure
-        // instances.  Therefore we use a weak hashtable to get back the
-        // original closure. The closures also need to be held via a weak refererence to avoid
-        // creating a circular reference from the constants target back to the
-        // target. This is fine because as long as the delegate is referenced
-        // the object array will stay alive.  Once the delegate is gone it's not
-        // wired up anywhere and -= will never be used again.
+        // instances.  Therefore we use a weak table to get back the original closure.
+        // The closure itself is held via a weak reference so that it only lives as long as
+        // a delegate references it.  Once the delegate is gone it's not wired up anywhere
+        // and -= will never be used again.
         //
         // Note that the closure content depends on the signature of the delegate. So a single dynamic object
         // might need multiple closures if it is converted to delegates of different signatures.
-        private readonly WeakDictionary<object, WeakReference> _closureMap = new();
-        
+        private readonly ConditionalWeakTable<object, WeakReference> _closureMap = new();
+
         private readonly Type _returnType;
         private readonly Type[] _parameterTypes;
         private readonly MethodInfo _method;
@@ -79,13 +74,9 @@ namespace Microsoft.Scripting.Runtime {
         public Delegate CreateDelegate(Type delegateType, object dynamicObject) {
             Assert.NotNull(delegateType, dynamicObject);
 
-            object?[]? closure;
-            lock (_closureMap) {
-                if (!_closureMap.TryGetValue(dynamicObject, out WeakReference? weakClosure) || (closure = (object?[]?)weakClosure.Target) is null) {
-
-                    closure = new[] { TargetPlaceHolder, CallSitePlaceHolder, ConvertSitePlaceHolder };
-                    _closureMap[dynamicObject] = new WeakReference(closure);
-
+            WeakReference weakClosure = _closureMap.GetValue(dynamicObject, static _ => new WeakReference(null));
+            lock (weakClosure) {
+                if (weakClosure.Target is not object?[] closure) {
                     Type[] siteTypes = MakeSiteSignature(_parameterTypes);
 
                     CallSite callSite = CallSite.Create(DynamicSiteHelpers.MakeCallSiteDelegate(siteTypes), _invokeBinder);
@@ -95,13 +86,10 @@ namespace Microsoft.Scripting.Runtime {
                         convertSite = CallSite.Create(DynamicSiteHelpers.MakeCallSiteDelegate(typeof(object), _returnType), _convertBinder);
                     }
 
-                    closure[TargetIndex] = dynamicObject;
-                    closure[CallSiteIndex] = callSite;
-                    closure[ConvertSiteIndex] = convertSite;
+                    weakClosure.Target = closure = [dynamicObject, callSite, convertSite];
                 }
+                return _method.CreateDelegate(delegateType, closure);
             }
-
-            return _method.CreateDelegate(delegateType, closure);
         }
 
         private void EmitClrCallStub(Type returnType, Type[] parameterTypes, out MethodInfo method) {
@@ -257,11 +245,11 @@ namespace Microsoft.Scripting.Runtime {
                 convertSiteType = null;
                 convertSite = null;
             }
-          
+
             var locals = new List<ParameterExpression>();
-            
+
             ParameterExpression invokeSiteVar = Expression.Parameter(invokeSiteType, "site");
-            ParameterExpression convertSiteVar = null; 
+            ParameterExpression convertSiteVar = null;
 
             var args = new List<Expression>();
             args.Add(invokeSiteVar);
@@ -275,13 +263,13 @@ namespace Microsoft.Scripting.Runtime {
 
                     Type elementType = argType.GetElementType();
                     Type concreteType = typeof(StrongBox<>).MakeGenericType(elementType);
-                   
+
                     var strongBox = Expression.Parameter(concreteType, "box" + i);
                     locals.Add(strongBox);
 
                     args.Add(
                         Expression.Assign(
-                            strongBox, 
+                            strongBox,
                             Expression.New(
                                 concreteType.GetConstructor(new Type[] { elementType }),
                                 parameters[i]
@@ -295,15 +283,15 @@ namespace Microsoft.Scripting.Runtime {
             }
 
             int strongBoxVarsEnd = locals.Count;
-            
+
             Expression invocation = Expression.Invoke(
                 Expression.Field(
                     Expression.Assign(
-                        invokeSiteVar, 
+                        invokeSiteVar,
                         Expression.Convert(Expression.Constant(invokeSite), invokeSiteType)
-                    ), 
+                    ),
                     invokeSiteType.GetDeclaredField("Target")
-                ), 
+                ),
                 args
             );
 
@@ -313,12 +301,12 @@ namespace Microsoft.Scripting.Runtime {
                 invocation = Expression.Invoke(
                     Expression.Field(
                         Expression.Assign(
-                            convertSiteVar, 
+                            convertSiteVar,
                             Expression.Convert(Expression.Constant(convertSite), convertSiteType)
                         ),
                         convertSiteType.GetDeclaredField("Target")
                     ),
-                    convertSiteVar, 
+                    convertSiteVar,
                     invocation
                 );
             }
@@ -333,7 +321,7 @@ namespace Microsoft.Scripting.Runtime {
             // copy back from StrongBox.Value
             if (strongBoxVarsEnd > strongBoxVarsStart) {
                 var block = new Expression[1 + strongBoxVarsEnd - strongBoxVarsStart + 1];
-                
+
                 var resultVar = Expression.Parameter(invocation.Type, "result");
                 locals.Add(resultVar);
 
@@ -349,7 +337,7 @@ namespace Microsoft.Scripting.Runtime {
                         block[b++] = Expression.Assign(
                             parameters[i],
                             Expression.Field(local, local.Type.GetDeclaredField("Value"))
-                        ); 
+                        );
                     }
                 }
 

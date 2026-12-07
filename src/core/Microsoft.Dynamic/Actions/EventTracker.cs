@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Dynamic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -24,7 +25,7 @@ namespace Microsoft.Scripting.Actions {
         // We use _staticTarget for a static event (it is bound to its declaring type).
         // Each pair in the list holds on the stub handler that was added to the event delegate chain and the callable 
         // object that is passed to +=/-= operators. 
-        private WeakDictionary<object, NormalHandlerList>? _handlerLists;
+        private ConditionalWeakTable<object, NormalHandlerList>? _handlerLists;
         private static readonly object _staticTarget = new();
 
         private readonly EventInfo _eventInfo;
@@ -156,7 +157,7 @@ namespace Microsoft.Scripting.Actions {
 #endif
 
             if (_handlerLists is null) {
-                Interlocked.CompareExchange(ref _handlerLists, new WeakDictionary<object, NormalHandlerList>(), null);
+                Interlocked.CompareExchange(ref _handlerLists, new ConditionalWeakTable<object, NormalHandlerList>(), null);
             }
 
             if (instance is null) {
@@ -165,15 +166,7 @@ namespace Microsoft.Scripting.Actions {
                 instance = _staticTarget;
             }
 
-            lock (_handlerLists) {
-                if (_handlerLists.TryGetValue(instance, out NormalHandlerList? result)) {
-                    return result;
-                }
-
-                result = new NormalHandlerList();
-                _handlerLists[instance] = result;
-                return result;
-            }
+            return _handlerLists.GetValue(instance, static _ => new NormalHandlerList());
         }
 
 #if FEATURE_COM
