@@ -307,7 +307,7 @@ namespace Microsoft.Dynamic.Test {
         [Test]
         public void ConvertTest() {
             Type[] types = { typeof(int), typeof(long), typeof(byte), typeof(int?), typeof(long?), typeof(DayOfWeek), typeof(DayOfWeek?),
-                             typeof(TestEnum), typeof(object), typeof(string), typeof(IComparable), typeof(ValueType), typeof(Enum) };
+                             typeof(TestEnum), typeof(object), typeof(string), typeof(IComparable), typeof(IDisposable), typeof(ValueType), typeof(Enum) };
             object[] samples = { null, 0, 1, -1, 300, int.MaxValue, 1L, long.MinValue, (byte)200, DayOfWeek.Friday, TestEnum.B, "s", new object() };
 
             foreach (Type from in types) {
@@ -316,7 +316,7 @@ namespace Microsoft.Dynamic.Test {
                     object[][] argSets = samples
                         .Where(v => v is null
                             ? !from.IsValueType || Nullable.GetUnderlyingType(from) is not null
-                            : (Nullable.GetUnderlyingType(from) ?? from) is var type && (type.IsValueType && type != typeof(ValueType) ? v.GetType() == type : type.IsInstanceOfType(v)))
+                            : (Nullable.GetUnderlyingType(from) ?? from).IsInstanceOfType(v))
                         .Select(v => new[] { v })
                         .ToArray();
 

@@ -713,8 +713,8 @@ namespace Microsoft.Scripting.Interpreter {
                 return;
             }
 
-            // downcasts and unboxing can fail
-            if (!typeFrom.IsValueType) {
+            // downcasts, unboxing and conversions of value types to interfaces they don't implement can fail
+            if (!typeFrom.IsValueType || typeTo.IsInterface) {
                 Instructions.EmitCast(typeTo);
             }
         }
@@ -725,10 +725,13 @@ namespace Microsoft.Scripting.Interpreter {
                 return;
             }
 
-            if (isChecked) {
-                Instructions.EmitNumericConvertChecked(from.GetTypeCode(), to.GetTypeCode());
-            } else {
-                Instructions.EmitNumericConvertUnchecked(from.GetTypeCode(), to.GetTypeCode());
+            // converting to an enum with the same underlying type only changes the type of the box
+            if (!to.IsEnum || from.GetTypeCode() != to.GetTypeCode()) {
+                if (isChecked) {
+                    Instructions.EmitNumericConvertChecked(from.GetTypeCode(), to.GetTypeCode());
+                } else {
+                    Instructions.EmitNumericConvertUnchecked(from.GetTypeCode(), to.GetTypeCode());
+                }
             }
 
             if (to.IsEnum) {
