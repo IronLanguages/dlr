@@ -48,6 +48,7 @@ namespace Microsoft.Scripting.Interpreter {
         protected internal abstract Instruction TypeIs();
         protected internal abstract Instruction TypeAs();
         protected internal abstract Instruction DefaultValue();
+        internal abstract Instruction Cast();
         protected internal abstract Instruction NewArray();
         protected internal abstract Instruction NewArrayInit(int elementCount);
     }
@@ -61,6 +62,7 @@ namespace Microsoft.Scripting.Interpreter {
         private Instruction? _defaultValue;
         private Instruction? _newArray;
         private Instruction? _typeAs;
+        private Instruction? _cast;
 
         private InstructionFactory() { }
 
@@ -78,6 +80,10 @@ namespace Microsoft.Scripting.Interpreter {
 
         protected internal override Instruction TypeAs() {
             return _typeAs ??= new TypeAsInstruction<T>();
+        }
+
+        internal override Instruction Cast() {
+            return _cast ??= new CastInstruction<T>();
         }
 
         protected internal override Instruction DefaultValue() {
