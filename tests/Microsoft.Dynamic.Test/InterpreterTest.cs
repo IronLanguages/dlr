@@ -275,6 +275,13 @@ namespace Microsoft.Dynamic.Test {
             AssertCoalesce<int?, long, long>(1, 2);
             AssertCoalesce<int?, long, long>(null, 2);
             AssertCoalesce<int?, long?, long?>(1, 2);
+            AssertCoalesce<int?, long?, long?>(null, 2);
+            AssertCoalesce<long?, int, long>(1, 2);
+            AssertCoalesce<long?, int, long>(null, 2);
+            AssertCoalesce<long?, int?, long?>(1, 2);
+            AssertCoalesce<long?, int?, long?>(null, 2);
+            AssertCoalesce<long?, int?, long?>(null, null);
+            AssertCoalesce<double?, int, double>(null, 2);
             AssertCoalesce<int?, double, double>(1, 2.5);
             AssertCoalesce<int?, object, object>(1, "a");
             AssertCoalesce<int?, object, object>(null, "a");

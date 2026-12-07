@@ -1443,6 +1443,17 @@ namespace Microsoft.Scripting.Interpreter {
             Instructions.EmitCoalescingBranch(leftNotNull);
             Instructions.EmitPop();
             Compile(node.Right);
+            // the value of the right operand may need a conversion too, e.g. long? ?? int or long? ?? int?
+            if (node.Right.Type.IsValueType && !TypeUtils.AreEquivalent(node.Right.Type, node.Type)) {
+                if (TypeUtils.IsNullableType(node.Right.Type)) {
+                    // a null right operand stays null
+                    var rightNotNull = Instructions.MakeLabel();
+                    Instructions.EmitCoalescingBranch(rightNotNull);
+                    Instructions.EmitBranch(end, true, true);
+                    Instructions.MarkLabel(rightNotNull);
+                }
+                CompileConvertToType(TypeUtils.GetNonNullableType(node.Right.Type), TypeUtils.GetNonNullableType(node.Type), true);
+            }
             Instructions.EmitBranch(end, true, true);
             Instructions.MarkLabel(leftNotNull);
             // the value of a nullable operand may need a conversion, e.g. int? ?? long
