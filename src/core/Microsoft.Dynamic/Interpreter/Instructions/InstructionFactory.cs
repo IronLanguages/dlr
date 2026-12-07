@@ -30,9 +30,10 @@ namespace Microsoft.Scripting.Interpreter {
             { typeof(string), InstructionFactory<string>.Factory },
             { typeof(BigInteger), InstructionFactory<BigInteger>.Factory }
         };
+        private static readonly Lock _lock = new();
 
         internal static InstructionFactory GetFactory(Type type) {
-            lock (_factories) {
+            lock (_lock) {
                 if (!_factories.TryGetValue(type, out InstructionFactory? factory)) {
                     // InstructionFactory<T>.Factory is declared and initialized below
                     factory = (InstructionFactory)typeof(InstructionFactory<>).MakeGenericType(type).GetDeclaredField(nameof(InstructionFactory<object>.Factory))!.GetValue(null)!;
@@ -64,27 +65,27 @@ namespace Microsoft.Scripting.Interpreter {
         private InstructionFactory() { }
 
         protected internal override Instruction GetArrayItem() {
-            return _getArrayItem ?? (_getArrayItem = new GetArrayItemInstruction<T>());
+            return _getArrayItem ??= new GetArrayItemInstruction<T>();
         }
 
         protected internal override Instruction SetArrayItem() {
-            return _setArrayItem ?? (_setArrayItem = new SetArrayItemInstruction<T>());
+            return _setArrayItem ??= new SetArrayItemInstruction<T>();
         }
 
         protected internal override Instruction TypeIs() {
-            return _typeIs ?? (_typeIs = new TypeIsInstruction<T>());
+            return _typeIs ??= new TypeIsInstruction<T>();
         }
 
         protected internal override Instruction TypeAs() {
-            return _typeAs ?? (_typeAs = new TypeAsInstruction<T>());
+            return _typeAs ??= new TypeAsInstruction<T>();
         }
 
         protected internal override Instruction DefaultValue() {
-            return _defaultValue ?? (_defaultValue = new DefaultValueInstruction<T>());
+            return _defaultValue ??= new DefaultValueInstruction<T>();
         }
 
         protected internal override Instruction NewArray() {
-            return _newArray ?? (_newArray = new NewArrayInstruction<T>());
+            return _newArray ??= new NewArrayInstruction<T>();
         }
 
         protected internal override Instruction NewArrayInit(int elementCount) {
