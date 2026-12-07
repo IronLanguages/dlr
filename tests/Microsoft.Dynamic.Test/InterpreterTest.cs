@@ -77,6 +77,25 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
+        private static decimal NegateIn(in decimal? x) => x is null ? 42m : -x.Value;
+
+        private static decimal? NegateInNullable(in decimal? x) => x is null ? 42m : -x.Value;
+
+        [Test]
+        public void UnaryOperatorWithNullableInParameterTest() {
+            // the parameter is decimal?, so the operator isn't lifted even though IsLifted says so
+            // (not compared with Expression.Compile, which throws on these trees on .NET)
+            var x = Expression.Parameter(typeof(decimal?), "x");
+            foreach (string name in new[] { nameof(NegateIn), nameof(NegateInNullable) }) {
+                var node = Expression.Negate(x, typeof(InterpreterTest).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static));
+                Assert.That(node.IsLifted, Is.True);
+
+                var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(Expression.Lambda<Func<decimal?, object>>(Expression.Convert(node, typeof(object)), x));
+                Assert.That(interpreted(null), Is.EqualTo(42m), name);
+                Assert.That(interpreted(1m), Is.EqualTo(-1m), name);
+            }
+        }
+
         public struct MutableStruct {
             public int Field;
         }

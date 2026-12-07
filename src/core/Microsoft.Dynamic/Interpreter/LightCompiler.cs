@@ -729,7 +729,7 @@ namespace Microsoft.Scripting.Interpreter {
             
             if (node.Method is not null) {
                 Compile(node.Operand);
-                if (node.IsLifted) {
+                if (IsLiftedUnaryCall(node)) {
                     // the result of a lifted operator on null is null
                     EmitLiftedCall(node.Method, 1, null, null);
                 } else {
@@ -1283,6 +1283,16 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             EmitCall(node.Method, parameters);
+        }
+
+        private static bool IsLiftedUnaryCall(UnaryExpression node) {
+            // UnaryExpression.IsLifted doesn't strip the by-ref of the parameter,
+            // so an operator taking an `in T?` parameter is reported as lifted
+            Type parameterType = node.Method.GetParameters()[0].ParameterType;
+            if (parameterType.IsByRef) {
+                parameterType = parameterType.GetElementType();
+            }
+            return node.IsLifted && !TypeUtils.AreEquivalent(parameterType, node.Operand.Type);
         }
 
         private void EmitLiftedBinaryCall(BinaryExpression node) {
