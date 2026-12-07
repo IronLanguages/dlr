@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,16 +15,16 @@ using Microsoft.Scripting.Utils;
 
 namespace Microsoft.Scripting.Interpreter {
     using AstUtils = Microsoft.Scripting.Ast.Utils;
-    using LoopFunc = Func<object[], StrongBox<object>[], InterpretedFrame, int>;
+    using LoopFunc = Func<object?[], StrongBox<object?>[]?, InterpretedFrame, int>;
 
     internal sealed class LoopCompiler : ExpressionVisitor {
         private readonly struct LoopVariable {
             public readonly ExpressionAccess Access;
 
             // a variable that holds on the strong box for closure variables:
-            public readonly ParameterExpression BoxStorage;
+            public readonly ParameterExpression? BoxStorage;
 
-            public LoopVariable(ExpressionAccess access, ParameterExpression box) {
+            public LoopVariable(ExpressionAccess access, ParameterExpression? box) {
                 Access = access;
                 BoxStorage = box;
             }
@@ -37,20 +39,21 @@ namespace Microsoft.Scripting.Interpreter {
         private readonly ParameterExpression _frameVar;
         private readonly LabelTarget _returnLabel;
         // locals and closure variables defined outside the loop
-        private readonly Dictionary<ParameterExpression, LocalVariable> _outerVariables, _closureVariables; 
+        private readonly Dictionary<ParameterExpression, LocalVariable> _outerVariables;
+        private readonly Dictionary<ParameterExpression, LocalVariable>? _closureVariables;
         private readonly LoopExpression _loop;
-        private ReadOnlyCollectionBuilder<ParameterExpression> _temps;
+        private ReadOnlyCollectionBuilder<ParameterExpression>? _temps;
         // tracks variables that flow in and flow out for initialization and 
         private readonly Dictionary<ParameterExpression, LoopVariable> _loopVariables;
         // variables which are defined and used within the loop
-        private HashSet<ParameterExpression> _loopLocals;
+        private HashSet<ParameterExpression>? _loopLocals;
 
         private readonly HybridReferenceDictionary<LabelTarget, BranchLabel> _labelMapping;
         private readonly int _loopStartInstructionIndex;
         private readonly int _loopEndInstructionIndex;
 
         internal LoopCompiler(LoopExpression loop, HybridReferenceDictionary<LabelTarget, BranchLabel> labelMapping, Dictionary<ParameterExpression, LocalVariable> locals,
-            Dictionary<ParameterExpression, LocalVariable> closureVariables, int loopStartInstructionIndex, int loopEndInstructionIndex) {
+            Dictionary<ParameterExpression, LocalVariable>? closureVariables, int loopStartInstructionIndex, int loopEndInstructionIndex) {
             _loop = loop;
             _outerVariables = locals;
             _closureVariables = closureVariables;
@@ -70,14 +73,14 @@ namespace Microsoft.Scripting.Interpreter {
             var finallyClause = new ReadOnlyCollectionBuilder<Expression>();
 
             foreach (var variable in _loopVariables) {
-                if (!_outerVariables.TryGetValue(variable.Key, out LocalVariable local)) {
-                    local = _closureVariables[variable.Key];
+                if (!_outerVariables.TryGetValue(variable.Key, out LocalVariable? local)) {
+                    local = _closureVariables![variable.Key]; // VisitVariable tracks only the variables found in one of the dictionaries
                 }
                 Expression elemRef = local.LoadFromArray(_frameDataVar, _frameClosureVar);
 
                 if (local.InClosureOrBoxed) {
                     var box = variable.Value.BoxStorage;
-                    Debug.Assert(box is not null);
+                    Assert.NotNull(box);
                     body.Add(Expression.Assign(box, elemRef));
                     AddTemp(box);
                 } else {
@@ -128,7 +131,7 @@ namespace Microsoft.Scripting.Interpreter {
             // TODO: Is it possible for an inner reducible node of the loop to rely on nodes produced by reducing outer reducible nodes? 
 
             // Unknown label => must be within the loop:
-            if (!_labelMapping.TryGetValue(target, out BranchLabel label)) {
+            if (!_labelMapping.TryGetValue(target, out BranchLabel? label)) {
                 return node.Update(target, value);
             }
 
@@ -164,7 +167,7 @@ namespace Microsoft.Scripting.Interpreter {
             return res;
         }
 
-        private HashSet<ParameterExpression> EnterVariableScope(ICollection<ParameterExpression> variables) {
+        private HashSet<ParameterExpression>? EnterVariableScope(ICollection<ParameterExpression> variables) {
             if (_loopLocals is null) {
                 _loopLocals = new HashSet<ParameterExpression>(variables);
                 return null;
@@ -195,7 +198,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
-        private void ExitVariableScope(HashSet<ParameterExpression> prevLocals) {
+        private void ExitVariableScope(HashSet<ParameterExpression>? prevLocals) {
             _loopLocals = prevLocals;
         }
 
@@ -253,9 +256,9 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         private Expression VisitVariable(ParameterExpression node, ExpressionAccess access) {
-            ParameterExpression box;
+            ParameterExpression? box;
 
-            if (_loopLocals.Contains(node)) {
+            if ((_loopLocals ?? throw new NotImplementedException("Variable accessed outside of a block in a loop body")).Contains(node)) {
                 // local to the loop - not propagated in or out
                 return node;
             }
@@ -265,7 +268,7 @@ namespace Microsoft.Scripting.Interpreter {
                 // existing outer variable that we are already tracking
                 box = existing.BoxStorage;
                 _loopVariables[node] = new LoopVariable(existing.Access | access, box);
-            } else if (_outerVariables.TryGetValue(node, out LocalVariable loc) || 
+            } else if (_outerVariables.TryGetValue(node, out LocalVariable? loc) || 
                 (_closureVariables is not null && _closureVariables.TryGetValue(node, out loc))) {
 
                 // not tracking this variable yet, but defined in outer scope and seen for the 1st time

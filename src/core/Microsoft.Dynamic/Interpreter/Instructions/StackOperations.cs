@@ -39,7 +39,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            frame.Data[frame.StackIndex++] = frame.Interpreter._objects[_index];
+            frame.Data[frame.StackIndex++] = frame.Interpreter._objects![_index]; // EmitLoad cached the object there
             return +1;
         }
 

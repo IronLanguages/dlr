@@ -18,9 +18,9 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            TElement[] array = new TElement[_elementCount];
+            TElement?[] array = new TElement?[_elementCount];
             for (int i = _elementCount - 1; i >= 0; i--) {
-                array[i] = (TElement)frame.Pop();
+                array[i] = (TElement?)frame.Pop();
             }
             frame.Push(array);
             return +1;
@@ -34,7 +34,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            int length = (int)frame.Pop();
+            int length = (int)frame.Pop()!; // the length is an int
             frame.Push(new TElement[length]);
             return +1;
         }
@@ -55,7 +55,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int Run(InterpretedFrame frame) {
             var lengths = new int[_rank];
             for (int i = _rank - 1; i >= 0; i--) {
-                lengths[i] = (int)frame.Pop();
+                lengths[i] = (int)frame.Pop()!; // the lengths are ints
             }
             var array = Array.CreateInstance(_elementType, lengths);
             frame.Push(array);
@@ -70,8 +70,8 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            int index = (int)frame.Pop();
-            TElement[] array = (TElement[])frame.Pop();
+            int index = (int)frame.Pop()!; // the index is an int
+            TElement[] array = (TElement[])frame.Pop()!; // null throws NullReferenceException below, like the compiled code
             frame.Push(array[index]);
             return +1;
         }
@@ -86,9 +86,9 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 0;
 
         public override int Run(InterpretedFrame frame) {
-            TElement value = (TElement)frame.Pop();
-            int index = (int)frame.Pop();
-            TElement[] array = (TElement[])frame.Pop();
+            TElement? value = (TElement?)frame.Pop();
+            int index = (int)frame.Pop()!; // the index is an int
+            TElement?[] array = (TElement?[])frame.Pop()!; // null throws NullReferenceException below, like the compiled code
             array[index] = value;
             return +1;
         }

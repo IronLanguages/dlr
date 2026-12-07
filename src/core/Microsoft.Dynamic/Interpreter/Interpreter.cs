@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -30,14 +32,14 @@ namespace Microsoft.Scripting.Interpreter {
         // negative: default
         internal readonly int _compilationThreshold;
 
-        internal readonly object[] _objects;
+        internal readonly object[]? _objects;
         internal readonly RuntimeLabel[] _labels;
 
-        internal readonly string _name;
+        internal readonly string? _name;
         private readonly ExceptionHandler[] _handlers;
         internal readonly DebugInfo[] _debugInfos;
 
-        internal Interpreter(string name, LocalVariables locals, HybridReferenceDictionary<LabelTarget, BranchLabel> labelMapping,
+        internal Interpreter(string? name, LocalVariables locals, HybridReferenceDictionary<LabelTarget, BranchLabel> labelMapping,
             InstructionArray instructions, ExceptionHandler[] handlers, DebugInfo[] debugInfos, int compilationThreshold) {
 
             _name = name;
@@ -69,7 +71,7 @@ namespace Microsoft.Scripting.Interpreter {
 
         internal InstructionArray Instructions { get; }
 
-        internal Dictionary<ParameterExpression, LocalVariable> ClosureVariables { get; }
+        internal Dictionary<ParameterExpression, LocalVariable>? ClosureVariables { get; }
 
         internal HybridReferenceDictionary<LabelTarget, BranchLabel> LabelMapping { get; }
 
@@ -112,7 +114,7 @@ namespace Microsoft.Scripting.Interpreter {
 
         private ExceptionHandlingResult HandleException(InterpretedFrame frame, Exception exception, bool runHandlerInCatch = false) {
             frame.SaveTraceToException(exception);
-            frame.InstructionIndex += GotoHandler(frame, exception, out ExceptionHandler handler);
+            frame.InstructionIndex += GotoHandler(frame, exception, out ExceptionHandler? handler);
 
 #if FEATURE_THREAD
             // stay in the current catch so that ThreadAbortException is not rethrown by CLR:
@@ -207,7 +209,7 @@ namespace Microsoft.Scripting.Interpreter {
         // To get to the current AbortReason object on Thread.CurrentThread 
         // we need to use ExceptionState property of any ThreadAbortException instance.
         [ThreadStatic]
-        private static ThreadAbortException _anyAbortException;
+        private static ThreadAbortException? _anyAbortException;
 
         internal static void AbortThreadIfRequested(InterpretedFrame frame, int targetLabelIndex) {
             var abortHandler = frame.CurrentAbortHandler;
@@ -216,7 +218,7 @@ namespace Microsoft.Scripting.Interpreter {
 
                 var currentThread = Thread.CurrentThread;
                 if ((currentThread.ThreadState & System.Threading.ThreadState.AbortRequested) != 0) {
-                    Debug.Assert(_anyAbortException is not null);
+                    Assert.NotNull(_anyAbortException);
 
 #pragma warning disable SYSLIB0006 // Type or member is obsolete
 #if FEATURE_EXCEPTION_STATE
@@ -235,8 +237,8 @@ namespace Microsoft.Scripting.Interpreter {
         }
 #endif
 
-        internal ExceptionHandler GetBestHandler(int instructionIndex, Type exceptionType) {
-            ExceptionHandler best = null;
+        internal ExceptionHandler? GetBestHandler(int instructionIndex, Type exceptionType) {
+            ExceptionHandler? best = null;
             foreach (var handler in _handlers) {
                 if (handler.Matches(exceptionType, instructionIndex)) {
                     if (handler.IsBetterThan(best)) {
@@ -255,7 +257,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
-        internal int GotoHandler(InterpretedFrame frame, Exception exception, out ExceptionHandler handler) {
+        internal int GotoHandler(InterpretedFrame frame, Exception exception, out ExceptionHandler? handler) {
             handler = GetBestHandler(frame.InstructionIndex, exception.GetType());
             if (handler is null) {
                 // Run throws the exception when the frame reaches the label (after running finally blocks on the way):

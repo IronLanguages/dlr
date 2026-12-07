@@ -2,9 +2,12 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -19,15 +22,16 @@ using AstUtils = Microsoft.Scripting.Ast.Utils;
 
 namespace Microsoft.Scripting.Interpreter {
     public sealed class ExceptionHandler {
-        public readonly Type ExceptionType;
+        public readonly Type? ExceptionType;
         public readonly int StartIndex;
         public readonly int EndIndex;
         public readonly int LabelIndex;
         public readonly int HandlerStartIndex;
 
+        [MemberNotNullWhen(false, nameof(ExceptionType))]
         public bool IsFault => ExceptionType is null;
 
-        internal ExceptionHandler(int start, int end, int labelIndex, int handlerStartIndex, Type exceptionType) {
+        internal ExceptionHandler(int start, int end, int labelIndex, int handlerStartIndex, Type? exceptionType) {
             StartIndex = start;
             EndIndex = end;
             LabelIndex = labelIndex;
@@ -44,7 +48,7 @@ namespace Microsoft.Scripting.Interpreter {
             return false;
         }
 
-        public bool IsBetterThan(ExceptionHandler other) {
+        public bool IsBetterThan(ExceptionHandler? other) {
             if (other is null) return true;
 
             if (StartIndex == other.StartIndex && EndIndex == other.EndIndex) {
@@ -79,20 +83,21 @@ namespace Microsoft.Scripting.Interpreter {
 
         public int StartLine, EndLine;
         public int Index;
-        public string FileName;
+        public string? FileName;
         public bool IsClear;
         private static readonly DebugInfoComparer _debugComparer = new();
 
         private sealed class DebugInfoComparer : IComparer<DebugInfo> {
             //We allow comparison between int and DebugInfo here
-            int IComparer<DebugInfo>.Compare(DebugInfo d1, DebugInfo d2) {
-                if (d1.Index > d2.Index) return 1;
+            int IComparer<DebugInfo>.Compare(DebugInfo? d1, DebugInfo? d2) {
+                // the key and the elements of the DebugInfo[] searched are not null
+                if (d1!.Index > d2!.Index) return 1;
                 if (d1.Index == d2.Index) return 0;
                 return -1;
             }
         }
         
-        public static DebugInfo GetMatchingDebugInfo(DebugInfo[] debugInfos, int index) {
+        public static DebugInfo? GetMatchingDebugInfo(DebugInfo[] debugInfos, int index) {
             //Create a faked DebugInfo to do the search
             DebugInfo d = new DebugInfo { Index = index };
 
@@ -123,12 +128,12 @@ namespace Microsoft.Scripting.Interpreter {
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Performance", "CA1815:OverrideEqualsAndOperatorEqualsOnValueTypes")]
     [Serializable]
     public readonly struct InterpretedFrameInfo {
-        public readonly string MethodName;
+        public readonly string? MethodName;
         
         // TODO:
-        public readonly DebugInfo DebugInfo;
+        public readonly DebugInfo? DebugInfo;
 
-        public InterpretedFrameInfo(string methodName, DebugInfo info) {
+        public InterpretedFrameInfo(string? methodName, DebugInfo? info) {
             MethodName = methodName;
             DebugInfo = info;
         }
@@ -161,7 +166,7 @@ namespace Microsoft.Scripting.Interpreter {
         // lambdas (because they may be interpreted).
         private bool _forceCompile;
 
-        private readonly LightCompiler _parent;
+        private readonly LightCompiler? _parent;
 
         private static readonly LocalDefinition[] EmptyLocals = Array.Empty<LocalDefinition>();
 
@@ -180,7 +185,7 @@ namespace Microsoft.Scripting.Interpreter {
         public LocalVariables Locals => _locals;
 
         internal static Expression Unbox(Expression strongBoxExpression) {
-            return Expression.Field(strongBoxExpression, typeof(StrongBox<object>).GetDeclaredField("Value"));
+            return Expression.Field(strongBoxExpression, typeof(StrongBox<object>).GetDeclaredField(nameof(StrongBox<object>.Value))!); // a public field
         }
 
         internal LightDelegateCreator CompileTop(LambdaExpression node) {
@@ -219,7 +224,7 @@ namespace Microsoft.Scripting.Interpreter {
             return new LightDelegateCreator(MakeInterpreter(node.Name), node);
         }
 
-        private Interpreter MakeInterpreter(string lambdaName) {
+        private Interpreter? MakeInterpreter(string? lambdaName) {
             if (_forceCompile) {
                 return null;
             }
@@ -243,7 +248,7 @@ namespace Microsoft.Scripting.Interpreter {
             if (type == typeof(void))
                 return;
             if (type.IsValueType) {
-                object value = ScriptingRuntimeHelpers.GetPrimitiveDefaultValue(type);
+                object? value = ScriptingRuntimeHelpers.GetPrimitiveDefaultValue(type);
                 if (value is not null) {
                     Instructions.EmitLoad(value);
                 } else {
@@ -255,7 +260,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         private LocalVariable EnsureAvailableForClosure(ParameterExpression expr) {
-            if (_locals.TryGetLocalOrClosure(expr, out LocalVariable local)) {
+            if (_locals.TryGetLocalOrClosure(expr, out LocalVariable? local)) {
                 if (!local.InClosure && !local.IsBoxed) {
                     _locals.Box(expr, Instructions);
                 }
@@ -277,7 +282,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         private LocalVariable ResolveLocal(ParameterExpression variable) {
-            if (!_locals.TryGetLocalOrClosure(variable, out LocalVariable local)) {
+            if (!_locals.TryGetLocalOrClosure(variable, out LocalVariable? local)) {
                 local = EnsureAvailableForClosure(variable);
             }
             return local;
@@ -397,11 +402,12 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             if (index.Indexer is not null) {
-                EmitCall(index.Indexer.GetGetMethod(true));
+                EmitCall(index.Indexer.GetGetMethod(true) ?? throw new InvalidOperationException($"Indexer {index.Indexer.Name} has no get accessor."));
             } else if (index.Arguments.Count != 1) {
-                EmitCall(index.Object.Type.GetMethod("Get", BindingFlags.Public | BindingFlags.Instance));
+                // array access, Object is the array; multidimensional arrays have Get
+                EmitCall(index.Object!.Type.GetMethod("Get", BindingFlags.Public | BindingFlags.Instance)!);
             } else {
-                Instructions.EmitGetArrayItem(index.Object.Type);
+                Instructions.EmitGetArrayItem(index.Object!.Type); // array access
             }
         }
 
@@ -427,11 +433,12 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             if (index.Indexer is not null) {
-                EmitCall(index.Indexer.GetSetMethod(true));
+                EmitCall(index.Indexer.GetSetMethod(true)!); // Expression.Assign requires a writable indexer
             } else if (index.Arguments.Count != 1) {
-                EmitCall(index.Object.Type.GetMethod("Set", BindingFlags.Public | BindingFlags.Instance));
+                // array access, Object is the array; multidimensional arrays have Set
+                EmitCall(index.Object!.Type.GetMethod("Set", BindingFlags.Public | BindingFlags.Instance)!);
             } else {
-                Instructions.EmitSetArrayItem(index.Object.Type);
+                Instructions.EmitSetArrayItem(index.Object!.Type); // array access
             }
 
             if (!asVoid) {
@@ -444,8 +451,8 @@ namespace Microsoft.Scripting.Interpreter {
             var member = (MemberExpression)node.Left;
 
             if (member.Member is PropertyInfo pi) {
-                var method = pi.GetSetMethod(true);
-                Compile(member.Expression);
+                var method = pi.GetSetMethod(true)!; // Expression.Assign requires a writable property
+                Compile(member.Expression ?? throw new NotImplementedException("Assignment to a static property"));
                 Compile(node.Right);
 
                 int start = Instructions.Count;
@@ -464,9 +471,9 @@ namespace Microsoft.Scripting.Interpreter {
             if (member.Member is FieldInfo fi) {
                 if (member.Expression is not null) {
                     Compile(member.Expression);
-                    if (fi.DeclaringType.IsValueType && member.Expression.NodeType is not (ExpressionType.Parameter or ExpressionType.Unbox)) {
+                    if (fi.DeclaringType!.IsValueType && member.Expression.NodeType is not (ExpressionType.Parameter or ExpressionType.Unbox)) { // instance fields have a declaring type
                         // the instance is a temporary value so the store must not update the original boxed value
-                        EmitCall(typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.GetObjectValue)));
+                        EmitCall(typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.GetObjectValue))!); // a public method
                     }
                 }
                 Compile(node.Right);
@@ -931,7 +938,7 @@ namespace Microsoft.Scripting.Interpreter {
 
                 int caseOffset = Instructions.Count - switchIndex;
                 foreach (ConstantExpression testValue in switchCase.TestValues) {
-                    caseDict[(int)testValue.Value] = caseOffset;
+                    caseDict[(int)testValue.Value!] = caseOffset; // the test values have the type of the switch value, int
                 }
 
                 Compile(switchCase.Body);
@@ -950,14 +957,14 @@ namespace Microsoft.Scripting.Interpreter {
             // If we're an immediate child of a block, our label will already
             // be defined. If not, we need to define our own block so this
             // label isn't exposed except to its own child expression.
-            LabelInfo label = null;
+            LabelInfo? label = null;
 
             if (_labelBlock.Kind == LabelScopeKind.Block) {
                 _labelBlock.TryGetLabelInfo(node.Target, out label);
 
                 // We're in a block but didn't find our label, try switch
-                if (label is null && _labelBlock.Parent.Kind == LabelScopeKind.Switch) {
-                    _labelBlock.Parent.TryGetLabelInfo(node.Target, out label);
+                if (label is null && _labelBlock.Parent is { Kind: LabelScopeKind.Switch } parent) {
+                    parent.TryGetLabelInfo(node.Target, out label);
                 }
 
                 // if we're in a switch or block, we should've found the label
@@ -998,12 +1005,13 @@ namespace Microsoft.Scripting.Interpreter {
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA1801:ReviewUnusedParameters", MessageId = "kind")]
         public void PopLabelBlock(LabelScopeKind kind) {
-            Debug.Assert(_labelBlock is not null && _labelBlock.Kind == kind);
-            _labelBlock = _labelBlock.Parent;
+            Assert.NotNull(_labelBlock);
+            Debug.Assert(_labelBlock.Kind == kind);
+            _labelBlock = _labelBlock.Parent ?? throw new InvalidOperationException("The label block of the lambda cannot be popped.");
         }
 
         private LabelInfo EnsureLabel(LabelTarget node) {
-            if (!_treeLabels.TryGetValue(node, out LabelInfo result)) {
+            if (!_treeLabels.TryGetValue(node, out LabelInfo? result)) {
                 _treeLabels[node] = result = new LabelInfo(node);
             }
             return result;
@@ -1015,7 +1023,7 @@ namespace Microsoft.Scripting.Interpreter {
             return result;
         }
 
-        internal LabelInfo DefineLabel(LabelTarget node) {
+        internal LabelInfo DefineLabel(LabelTarget? node) {
             if (node is null) {
                 return new LabelInfo(null);
             }
@@ -1047,8 +1055,8 @@ namespace Microsoft.Scripting.Interpreter {
                         if (_labelBlock.ContainsTarget(label)) {
                             return false;
                         }
-                        if (_labelBlock.Parent.Kind == LabelScopeKind.Switch &&
-                            _labelBlock.Parent.ContainsTarget(label)) {
+                        if (_labelBlock.Parent is { Kind: LabelScopeKind.Switch } parent &&
+                            parent.ContainsTarget(label)) {
                             return false;
                         }
                     }
@@ -1058,7 +1066,7 @@ namespace Microsoft.Scripting.Interpreter {
                     PushLabelBlock(LabelScopeKind.Block);
                     // Labels defined immediately in the block are valid for
                     // the whole block.
-                    if (_labelBlock.Parent.Kind != LabelScopeKind.Switch) {
+                    if (_labelBlock.Parent is not { Kind: LabelScopeKind.Switch }) {
                         DefineBlockLabels(node);
                     }
                     return true;
@@ -1091,7 +1099,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
-        private void DefineBlockLabels(Expression node) {
+        private void DefineBlockLabels(Expression? node) {
             if (node is not BlockExpression block) {
                 return;
             }
@@ -1168,21 +1176,21 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         // A fault block is a handler which catches everything, runs the block and rethrows.
-        private static TryExpression ReduceFault(TryExpression node) {
+        private static TryExpression ReduceFault(TryExpression node, Expression fault) {
             Expression body = node.Type == typeof(void) && node.Body.Type != typeof(void)
                 ? Expression.Block(typeof(void), node.Body)
                 : node.Body;
 
             return Expression.MakeTry(node.Type, body, null, null, new[] {
-                Expression.Catch(typeof(Exception), Expression.Block(node.Type, node.Fault, Expression.Rethrow(node.Type)))
+                Expression.Catch(typeof(Exception), Expression.Block(node.Type, fault, Expression.Rethrow(node.Type)))
             });
         }
 
         private void CompileTryExpression(Expression expr) {
             var node = (TryExpression)expr;
 
-            if (node.Fault is not null) {
-                Compile(ReduceFault(node));
+            if (node.Fault is { } fault) {
+                Compile(ReduceFault(node, fault));
                 return;
             }
 
@@ -1191,7 +1199,7 @@ namespace Microsoft.Scripting.Interpreter {
 
             int tryStart = Instructions.Count;
 
-            BranchLabel startOfFinally = null;
+            BranchLabel? startOfFinally = null;
             if (node.Finally is not null) {
                 startOfFinally = Instructions.MakeLabel();
                 Instructions.EmitEnterTryFinally(startOfFinally);
@@ -1280,7 +1288,7 @@ namespace Microsoft.Scripting.Interpreter {
             if (node.Finally is not null) {
                 PushLabelBlock(LabelScopeKind.Finally);
 
-                Instructions.MarkLabel(startOfFinally);
+                Instructions.MarkLabel(startOfFinally!); // made above for the finally block
                 Instructions.EmitEnterFinally();
                 CompileAsVoid(node.Finally);
                 Instructions.EmitLeaveFinally();
@@ -1316,13 +1324,13 @@ namespace Microsoft.Scripting.Interpreter {
             // also could be a mutable value type, Delegate.CreateDelegate and MethodInfo.Invoke both can't handle this, we
             // need to generate code.
             if (!parameters.All(static p => !p.ParameterType.IsByRef) ||
-                (!node.Method.IsStatic && node.Method.DeclaringType.IsValueType && !node.Method.DeclaringType.IsPrimitive)) {
+                (!node.Method.IsStatic && node.Method.DeclaringType!.IsValueType && !node.Method.DeclaringType.IsPrimitive)) { // instance methods have a declaring type
                 _forceCompile = true;
             }
 
 
             if (!node.Method.IsStatic) {
-                Compile(node.Object);
+                Compile(node.Object!); // instance method calls have an instance
             }
 
             foreach (var arg in node.Arguments) {
@@ -1394,14 +1402,14 @@ namespace Microsoft.Scripting.Interpreter {
                         Instructions.EmitLoadField(fi);
                     }
                 } else {
-                    Compile(node.Expression);
+                    Compile(node.Expression!); // instance fields have an instance
                     Instructions.EmitLoadField(fi);
                 }
                 return;
             }
 
             if (member is PropertyInfo pi) {
-                var method = pi.GetGetMethod(true);
+                var method = pi.GetGetMethod(true) ?? throw new InvalidOperationException($"Property {pi.Name} has no get accessor.");
                 if (node.Expression is not null) {
                     Compile(node.Expression);
                 }
@@ -1419,7 +1427,7 @@ namespace Microsoft.Scripting.Interpreter {
                 Compile(arg);
             }
 
-            Type elementType = node.Type.GetElementType();
+            Type elementType = node.Type.GetElementType()!; // node.Type is an array type
             int rank = node.Expressions.Count;
 
             if (node.NodeType == ExpressionType.NewArrayInit) {
@@ -1514,7 +1522,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             // TODO: do not create a new Call Expression
-            CompileMethodCallExpression(Expression.Call(node.Expression, node.Expression.Type.GetMethod("Invoke"), node.Arguments));
+            CompileMethodCallExpression(Expression.Call(node.Expression, node.Expression.Type.GetMethod("Invoke")!, node.Arguments)); // invoked expressions are delegates
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA1801:ReviewUnusedParameters", MessageId = "expr")]
@@ -1571,7 +1579,7 @@ namespace Microsoft.Scripting.Interpreter {
         // compound assignments and increment/decrement assignments
         private void CompileReducibleExpression(Expression expr) {
             Expression target = expr is BinaryExpression binary ? binary.Left : ((UnaryExpression)expr).Operand;
-            Expression instance = target switch {
+            Expression? instance = target switch {
                 MemberExpression member => member.Expression,
                 IndexExpression index => index.Object,
                 _ => null

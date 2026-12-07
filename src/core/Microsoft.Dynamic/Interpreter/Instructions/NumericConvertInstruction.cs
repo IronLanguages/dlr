@@ -33,7 +33,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             public override int Run(InterpretedFrame frame) {
-                frame.Push(Convert(frame.Pop()));
+                frame.Push(Convert(frame.Pop()!)); // a numeric value
                 return +1;
             }
 
@@ -140,7 +140,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             public override int Run(InterpretedFrame frame) {
-                frame.Push(Convert(frame.Pop()));
+                frame.Push(Convert(frame.Pop()!)); // a numeric value
                 return +1;
             }
 
