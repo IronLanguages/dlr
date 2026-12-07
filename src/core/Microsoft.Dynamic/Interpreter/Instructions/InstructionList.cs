@@ -5,6 +5,8 @@
 // Enables instruction counting and displaying stats at process exit.
 // #define STATS
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -22,14 +24,14 @@ namespace Microsoft.Scripting.Interpreter {
         internal readonly int MaxStackDepth;
         internal readonly int MaxContinuationDepth;
         internal readonly Instruction[] Instructions;
-        internal readonly object[] Objects;
+        internal readonly object[]? Objects;
         internal readonly RuntimeLabel[] Labels;
 
         // list of (instruction index, cookie) sorted by instruction index:
-        internal readonly List<KeyValuePair<int, object>> DebugCookies;
+        internal readonly List<KeyValuePair<int, object?>>? DebugCookies;
 
         internal InstructionArray(int maxStackDepth, int maxContinuationDepth, Instruction[] instructions,
-            object[] objects, RuntimeLabel[] labels, List<KeyValuePair<int, object>> debugCookies) {
+            object[]? objects, RuntimeLabel[] labels, List<KeyValuePair<int, object?>>? debugCookies) {
 
             MaxStackDepth = maxStackDepth;
             MaxContinuationDepth = maxContinuationDepth;
@@ -52,7 +54,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             [DebuggerBrowsable(DebuggerBrowsableState.RootHidden)]
-            public InstructionList.DebugView.InstructionView[]/*!*/ A0 {
+            public InstructionList.DebugView.InstructionView[] A0 {
                 get {
                     return InstructionList.DebugView.GetInstructionViews(
                         _array.Instructions,
@@ -71,19 +73,19 @@ namespace Microsoft.Scripting.Interpreter {
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Maintainability", "CA1506:AvoidExcessiveClassCoupling")]
     public sealed class InstructionList {
         private readonly List<Instruction> _instructions = new();
-        private List<object> _objects;
+        private List<object>? _objects;
 
         private int _currentStackDepth;
         private int _maxStackDepth;
         private int _currentContinuationsDepth;
         private int _maxContinuationDepth;
         private int _runtimeLabelCount;
-        private List<BranchLabel> _labels;
+        private List<BranchLabel>? _labels;
 
 #pragma warning disable IDE0044
         // Only non-null in debug builds.
         // list of (instruction index, cookie) sorted by instruction index:
-        private List<KeyValuePair<int, object>> _debugCookies = null;
+        private List<KeyValuePair<int, object?>>? _debugCookies = null;
 #pragma warning restore IDE0044
 
         #region Debug View
@@ -96,29 +98,29 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             [DebuggerBrowsable(DebuggerBrowsableState.RootHidden)]
-            public InstructionView[]/*!*/ A0 {
+            public InstructionView[] A0 {
                 get {
                     return GetInstructionViews(
                         _list._instructions,
                         _list._objects,
-                        (index) => _list._labels[index].TargetIndex,
+                        (index) => (_list._labels ?? throw new InvalidOperationException("No labels defined."))[index].TargetIndex,
                         _list._debugCookies
                     );
                 }
             }
 
-            internal static InstructionView[] GetInstructionViews(IList<Instruction> instructions, IList<object> objects,
-                Func<int, int> labelIndexer, IList<KeyValuePair<int, object>> debugCookies) {
+            internal static InstructionView[] GetInstructionViews(IList<Instruction> instructions, IList<object>? objects,
+                Func<int, int> labelIndexer, IList<KeyValuePair<int, object?>>? debugCookies) {
 
                 var result = new List<InstructionView>();
                 int stackDepth = 0;
                 int continuationsDepth = 0;
 
-                using (var cookieEnumerator = (debugCookies ?? EmptyArray<KeyValuePair<int, object>>.Instance).GetEnumerator()) {
+                using (var cookieEnumerator = (debugCookies ?? EmptyArray<KeyValuePair<int, object?>>.Instance).GetEnumerator()) {
                     var hasCookie = cookieEnumerator.MoveNext();
 
                     for (int i = 0; i < instructions.Count; i++) {
-                        object cookie = null;
+                        object? cookie = null;
                         while (hasCookie && cookieEnumerator.Current.Key == i) {
                             cookie = cookieEnumerator.Current.Value;
                             hasCookie = cookieEnumerator.MoveNext();
@@ -201,12 +203,12 @@ namespace Microsoft.Scripting.Interpreter {
         /// Attaches a cookie to the last emitted instruction.
         /// </summary>
         [Conditional("DEBUG")]
-        public void SetDebugCookie(object cookie) {
+        public void SetDebugCookie(object? cookie) {
 #if DEBUG
-            _debugCookies ??= new List<KeyValuePair<int, object>>();
+            _debugCookies ??= new List<KeyValuePair<int, object?>>();
 
             Debug.Assert(Count > 0);
-            _debugCookies.Add(new KeyValuePair<int, object>(Count - 1, cookie));
+            _debugCookies.Add(new KeyValuePair<int, object?>(Count - 1, cookie));
 #endif
         }
 
@@ -279,13 +281,13 @@ namespace Microsoft.Scripting.Interpreter {
         private const int PushIntMaxCachedValue = 100;
         private const int CachedObjectCount = 256;
 
-        private static Instruction _null;
-        private static Instruction _true;
-        private static Instruction _false;
-        private static Instruction[] _ints;
-        private static Instruction[] _loadObjectCached;
+        private static Instruction? _null;
+        private static Instruction? _true;
+        private static Instruction? _false;
+        private static Instruction?[]? _ints;
+        private static Instruction?[]? _loadObjectCached;
 
-        public void EmitLoad(object value) {
+        public void EmitLoad(object? value) {
             EmitLoad(value, null);
         }
 
@@ -297,7 +299,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
-        public void EmitLoad(object value, Type type) {
+        public void EmitLoad(object? value, Type? type) {
             if (value is null) {
                 Emit(_null ?? (_null = new LoadObjectInstruction(null)));
                 return;
@@ -319,10 +321,8 @@ namespace Microsoft.Scripting.Interpreter {
                 }
             }
 
-            if (_objects is null) {
-                _objects = new List<object>();
-                _loadObjectCached ??= new Instruction[CachedObjectCount];
-            }
+            _objects ??= new List<object>();
+            _loadObjectCached ??= new Instruction[CachedObjectCount];
 
             if (_objects.Count < _loadObjectCached.Length) {
                 uint index = (uint)_objects.Count;
@@ -356,19 +356,19 @@ namespace Microsoft.Scripting.Interpreter {
 
         private const int LocalInstrCacheSize = 64;
 
-        private static Instruction[] _loadLocal;
-        private static Instruction[] _loadLocalBoxed;
-        private static Instruction[] _loadLocalFromClosure;
-        private static Instruction[] _loadLocalFromClosureBoxed;
-        private static Instruction[] _assignLocal;
-        private static Instruction[] _storeLocal;
-        private static Instruction[] _assignLocalBoxed;
-        private static Instruction[] _storeLocalBoxed;
-        private static Instruction[] _assignLocalToClosure;
-        private static Instruction[] _initReference;
-        private static Instruction[] _initImmutableRefBox;
-        private static Instruction[] _parameterBox;
-        private static Instruction[] _parameter;
+        private static Instruction?[]? _loadLocal;
+        private static Instruction?[]? _loadLocalBoxed;
+        private static Instruction?[]? _loadLocalFromClosure;
+        private static Instruction?[]? _loadLocalFromClosureBoxed;
+        private static Instruction?[]? _assignLocal;
+        private static Instruction?[]? _storeLocal;
+        private static Instruction?[]? _assignLocalBoxed;
+        private static Instruction?[]? _storeLocalBoxed;
+        private static Instruction?[]? _assignLocalToClosure;
+        private static Instruction?[]? _initReference;
+        private static Instruction?[]? _initImmutableRefBox;
+        private static Instruction?[]? _parameterBox;
+        private static Instruction?[]? _parameter;
 
         public void EmitLoadLocal(int index) {
             _loadLocal ??= new Instruction[LocalInstrCacheSize];
@@ -478,7 +478,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public void EmitInitializeLocal(int index, Type type) {
-            object value = ScriptingRuntimeHelpers.GetPrimitiveDefaultValue(type);
+            object? value = ScriptingRuntimeHelpers.GetPrimitiveDefaultValue(type);
             if (value is not null) {
                 Emit(new InitializeLocalInstruction.ImmutableValue(index, value));
             } else if (type.IsValueType) {
@@ -541,7 +541,7 @@ namespace Microsoft.Scripting.Interpreter {
         #region Array Operations
 
         public void EmitGetArrayItem(Type arrayType) {
-            Type elementType = arrayType.GetElementType();
+            Type elementType = arrayType.GetElementType() ?? throw new ArgumentException("Array type expected.", nameof(arrayType));
             if (elementType.IsClass || elementType.IsInterface) {
                 Emit(InstructionFactory<object>.Factory.GetArrayItem());
             } else {
@@ -550,7 +550,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public void EmitSetArrayItem(Type arrayType) {
-            Type elementType = arrayType.GetElementType();
+            Type elementType = arrayType.GetElementType() ?? throw new ArgumentException("Array type expected.", nameof(arrayType));
             if (elementType.IsClass || elementType.IsInterface) {
                 Emit(InstructionFactory<object>.Factory.SetArrayItem());
             } else {
@@ -750,7 +750,7 @@ namespace Microsoft.Scripting.Interpreter {
 
         private static Instruction GetLoadField(FieldInfo field) {
             lock (_loadFields) {
-                if (_loadFields.TryGetValue(field, out Instruction instruction))
+                if (_loadFields.TryGetValue(field, out Instruction? instruction))
                     return instruction;
                 if (field.IsStatic) {
                     instruction = new LoadStaticFieldInstruction(field);
@@ -852,21 +852,22 @@ namespace Microsoft.Scripting.Interpreter {
 
         /// <exception cref="SecurityException">Instruction can't be created due to insufficient privileges.</exception>
         internal static Instruction CreateDynamicInstruction(Type delegateType, CallSiteBinder binder) {
-            Func<CallSiteBinder, Instruction> factory;
+            Func<CallSiteBinder, Instruction>? factory;
             lock (_factories) {
                 if (!_factories.TryGetValue(delegateType, out factory)) {
-                    if (delegateType.GetMethod("Invoke").ReturnType == typeof(void)) {
+                    MethodInfo invoke = delegateType.GetMethod("Invoke") ?? throw new ArgumentException("Delegate type expected.", nameof(delegateType));
+                    if (invoke.ReturnType == typeof(void)) {
                         // TODO: We should generally support void returning binders but the only
                         // ones that exist are delete index/member who's perf isn't that critical.
                         return new DynamicInstructionN(delegateType, CallSite.Create(delegateType, binder), true);
                     }
 
-                    Type instructionType = DynamicInstructionN.GetDynamicInstructionType(delegateType);
+                    Type? instructionType = DynamicInstructionN.GetDynamicInstructionType(delegateType);
                     if (instructionType is null) {
                         return new DynamicInstructionN(delegateType, CallSite.Create(delegateType, binder));
                     }
 
-                    factory = instructionType.GetMethod("Factory").CreateDelegate<Func<CallSiteBinder, Instruction>>();
+                    factory = instructionType.GetMethod(nameof(DynamicInstruction<object, object>.Factory))!.CreateDelegate<Func<CallSiteBinder, Instruction>>(); // every DynamicInstruction<...> has it
                     _factories[delegateType] = factory;
                 }
             }
@@ -885,7 +886,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             var result = new RuntimeLabel[_runtimeLabelCount + 1];
-            foreach (BranchLabel label in _labels) {
+            foreach (BranchLabel label in _labels ?? throw new InvalidOperationException("No labels defined.")) {
                 if (label.HasRuntimeLabel) {
                     result[label.LabelIndex] = label.ToRuntimeLabel();
                 }

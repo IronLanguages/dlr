@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -43,7 +45,7 @@ namespace Microsoft.Scripting.Interpreter {
                 return GetArrayAccessor(info, argumentCount);
             }
 
-            if (ReflectionUtils.IsDynamicMethod(info) || !info.IsStatic && info.DeclaringType.IsValueType) {
+            if (ReflectionUtils.IsDynamicMethod(info) || !info.IsStatic && info.DeclaringType!.IsValueType) { // instance methods always have a declaring type
                 return new MethodInfoCallInstruction(info, argumentCount);
             }
 
@@ -60,7 +62,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             // see if we've created one w/ a delegate
-            CallInstruction res;
+            CallInstruction? res;
             if (ShouldCache(info)) {
                 lock (_cache) {
                     if (_cache.TryGetValue(info, out res)) {
@@ -78,7 +80,7 @@ namespace Microsoft.Scripting.Interpreter {
                 }
             } catch (TargetInvocationException tie) {
                 if (tie.InnerException is not NotSupportedException) {
-                    throw tie.InnerException;
+                    throw tie.InnerException!; // reflection wraps the exception thrown by the invoked method
                 }
 
                 res = new MethodInfoCallInstruction(info, argumentCount);
@@ -101,24 +103,25 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         private static CallInstruction GetArrayAccessor(MethodInfo info, int argumentCount) {
-            Type arrayType = info.DeclaringType;
+            Type arrayType = info.DeclaringType!; // checked by the caller
             bool isGetter = info.Name == "Get";
+            // Array.GetValue has overloads for 1 to 3 indices
             switch (arrayType.GetArrayRank()) {
                 case 1:
                     return Create(isGetter ?
-                        arrayType.GetMethod("GetValue", new[] { typeof(int)}) :
+                        arrayType.GetMethod("GetValue", new[] { typeof(int)})! :
                         new Action<Array, int, object>(ArrayItemSetter1).GetMethodInfo()
                     );
                
                 case 2: 
                     return Create(isGetter ? 
-                        arrayType.GetMethod("GetValue", new[] { typeof(int), typeof(int) }) :
+                        arrayType.GetMethod("GetValue", new[] { typeof(int), typeof(int) })! :
                         new Action<Array, int, int, object>(ArrayItemSetter2).GetMethodInfo()
                     );
 
                 case 3: 
                     return Create(isGetter ?
-                        arrayType.GetMethod("GetValue", new[] { typeof(int), typeof(int), typeof(int) }) :
+                        arrayType.GetMethod("GetValue", new[] { typeof(int), typeof(int), typeof(int) })! :
                         new Action<Array, int, int, int, object>(ArrayItemSetter3).GetMethodInfo()
                     );
 
@@ -127,15 +130,15 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
-        public static void ArrayItemSetter1(Array array, int index0, object value) {
+        public static void ArrayItemSetter1(Array array, int index0, object? value) {
             array.SetValue(value, index0);
         }
 
-        public static void ArrayItemSetter2(Array array, int index0, int index1, object value) {
+        public static void ArrayItemSetter2(Array array, int index0, int index1, object? value) {
             array.SetValue(value, index0, index1);
         }
 
-        public static void ArrayItemSetter3(Array array, int index0, int index1, int index2, object value) {
+        public static void ArrayItemSetter3(Array array, int index0, int index1, int index2, object? value) {
             array.SetValue(value, index0, index1, index2);
         }
 
@@ -146,7 +149,7 @@ namespace Microsoft.Scripting.Interpreter {
         /// <summary>
         /// Gets the next type or null if no more types are available.
         /// </summary>
-        private static Type TryGetParameterOrReturnType(MethodInfo target, ParameterInfo[] pi, int index) {
+        private static Type? TryGetParameterOrReturnType(MethodInfo target, ParameterInfo[] pi, int index) {
             if (!target.IsStatic) {
                 index--;
                 if (index < 0) {
@@ -177,7 +180,7 @@ namespace Microsoft.Scripting.Interpreter {
         /// </summary>
         private static CallInstruction SlowCreate(MethodInfo info, ParameterInfo[] pis) {
             List<Type> types = new List<Type>();
-            if (!info.IsStatic) types.Add(info.DeclaringType);
+            if (!info.IsStatic) types.Add(info.DeclaringType!); // instance methods always have a declaring type
             foreach (ParameterInfo pi in pis) {
                 types.Add(pi.ParameterType);
             }
@@ -186,7 +189,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
             Type[] arrTypes = types.ToArray();
 
-            return (CallInstruction)Activator.CreateInstance(GetHelperType(info, arrTypes), info);
+            return (CallInstruction)Activator.CreateInstance(GetHelperType(info, arrTypes), info)!; // not a Nullable<T>
         }
 
         #endregion
@@ -217,44 +220,44 @@ namespace Microsoft.Scripting.Interpreter {
             _argumentCount = argumentCount;
         }
         
-        public override object Invoke(params object[] args) {
+        public override object? Invoke(params object?[] args) {
             return InvokeWorker(args);
         }
        
-        public override object InvokeInstance(object instance, params object[] args) {
+        public override object? InvokeInstance(object? instance, params object?[] args) {
             if (_target.IsStatic) {
                 try {
                     return _target.Invoke(null, args);
                 } catch (TargetInvocationException e) {
-                    throw ExceptionHelpers.UpdateForRethrow(e.InnerException);
+                    throw ExceptionHelpers.UpdateForRethrow(e.InnerException!); // reflection wraps the exception thrown by the invoked method
                 }
             }
 
             try {
                 return _target.Invoke(instance, args);
             } catch (TargetInvocationException e) {
-                throw ExceptionHelpers.UpdateForRethrow(e.InnerException);
+                throw ExceptionHelpers.UpdateForRethrow(e.InnerException!); // reflection wraps the exception thrown by the invoked method
             }
         }
 
-        private object InvokeWorker(params object[] args) {
+        private object? InvokeWorker(params object?[] args) {
             if (_target.IsStatic) {
                 try {
                     return _target.Invoke(null, args);
                 } catch (TargetInvocationException e) {
-                    throw ExceptionHelpers.UpdateForRethrow(e.InnerException);
+                    throw ExceptionHelpers.UpdateForRethrow(e.InnerException!); // reflection wraps the exception thrown by the invoked method
                 }
             }
 
             try {
                 return _target.Invoke(args[0], GetNonStaticArgs(args));
             } catch (TargetInvocationException e) {
-                throw ExceptionHelpers.UpdateForRethrow(e.InnerException);
+                throw ExceptionHelpers.UpdateForRethrow(e.InnerException!); // reflection wraps the exception thrown by the invoked method
             }
         }
 
-        private static object[] GetNonStaticArgs(object[] args) {
-            object[] newArgs = new object[args.Length - 1];
+        private static object?[] GetNonStaticArgs(object?[] args) {
+            object?[] newArgs = new object?[args.Length - 1];
             for (int i = 0; i < newArgs.Length; i++) {
                 newArgs[i] = args[i + 1];
             }
@@ -263,12 +266,12 @@ namespace Microsoft.Scripting.Interpreter {
 
         public sealed override int Run(InterpretedFrame frame) {
             int first = frame.StackIndex - _argumentCount;
-            object[] args = new object[_argumentCount];
+            object?[] args = new object?[_argumentCount];
             for (int i = 0; i < args.Length; i++) {
                 args[i] = frame.Data[first + i];
             }
 
-            object ret = Invoke(args);
+            object? ret = Invoke(args);
             if (_target.ReturnType != typeof(void)) {
                 frame.Data[first] = ret;
                 frame.StackIndex = first + 1;

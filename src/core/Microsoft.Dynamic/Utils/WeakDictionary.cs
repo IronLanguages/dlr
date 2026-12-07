@@ -26,6 +26,7 @@ namespace Microsoft.Scripting.Utils {
     /// get collected. This could be fixed by triggerring CheckCleanup() to be called on every garbage-collection
     /// by having a dummy watch-dog object with a finalizer which calls CheckCleanup().
     /// </summary>
+    [Obsolete("Use System.Runtime.CompilerServices.ConditionalWeakTable instead.")]
     public class WeakDictionary<TKey, TValue> : IDictionary<TKey, TValue> where TKey : notnull {
         // The one and only comparer instance.
         private static readonly IEqualityComparer<object> comparer = new WeakComparer<object>();
@@ -264,7 +265,7 @@ namespace Microsoft.Scripting.Utils {
                 return false;
             }
 
-            return target.Equals(obj);
+            return ReferenceEquals(target, obj);
         }
     }
 
@@ -277,7 +278,8 @@ namespace Microsoft.Scripting.Utils {
             if (y is WeakObject wy)
                 y = (T?)wy.Target;
 
-            return Object.Equals(x, y);
+            // keys are compared by identity, consistently with their hash codes
+            return ReferenceEquals(x, y);
         }
 
         int IEqualityComparer<T>.GetHashCode(T obj) {

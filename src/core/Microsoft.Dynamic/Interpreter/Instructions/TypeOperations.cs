@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -20,11 +22,11 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            StrongBox<object>[] closure;
+            StrongBox<object?>[]? closure;
             if (ConsumedStack > 0) {
-                closure = new StrongBox<object>[ConsumedStack];
+                closure = new StrongBox<object?>[ConsumedStack];
                 for (int i = closure.Length - 1; i >= 0; i--) {
-                    closure[i] = (StrongBox<object>)frame.Pop();
+                    closure[i] = (StrongBox<object?>)frame.Pop();
                 }
             } else {
                 closure = null;
@@ -50,7 +52,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            object[] args = new object[_argCount];
+            object?[] args = new object?[_argCount];
             for (int i = _argCount - 1; i >= 0; i--) {
                 args[i] = frame.Pop();
             }
@@ -59,8 +61,7 @@ namespace Microsoft.Scripting.Interpreter {
             try {
                 ret = _constructor.Invoke(args);
             } catch (TargetInvocationException e) {
-                ExceptionHelpers.UpdateForRethrow(e.InnerException);
-                throw e.InnerException;
+                throw ExceptionHelpers.UpdateForRethrow(e.InnerException!); // reflection wraps the exception thrown by the invoked constructor
             }
 
             frame.Push(ret);
@@ -68,7 +69,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "New " + _constructor.DeclaringType.Name + "(" + _constructor + ")";
+            return "New " + _constructor.DeclaringType!.Name + "(" + _constructor + ")"; // constructors always have a declaring type
         }
     }
 
@@ -110,7 +111,7 @@ namespace Microsoft.Scripting.Interpreter {
 
         public override int Run(InterpretedFrame frame) {
             // can't use as w/o generic constraint
-            object value = frame.Pop();
+            object? value = frame.Pop();
             if (value is T) {
                 frame.Push(value);
             } else {
@@ -126,7 +127,7 @@ namespace Microsoft.Scripting.Interpreter {
 
     internal sealed class CastInstruction<T> : Instruction {
         // the type of the boxed value, or null for reference types
-        private static readonly Type _boxType = typeof(T).IsValueType ? Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T) : null;
+        private static readonly Type? _boxType = typeof(T).IsValueType ? Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T) : null;
 
         public override int ConsumedStack => 1;
         public override int ProducedStack => 1;
@@ -198,9 +199,9 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override int Run(InterpretedFrame frame) {
-            object type = frame.Pop();
-            object obj = frame.Pop();
-            frame.Push((object)obj?.GetType() == type);
+            object? type = frame.Pop();
+            object? obj = frame.Pop();
+            frame.Push((object?)obj?.GetType() == type);
             return +1;
         }
 

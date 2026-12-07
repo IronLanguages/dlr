@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Linq.Expressions;
 
 using System;
@@ -61,7 +63,7 @@ namespace Microsoft.Scripting.Ast {
 
         private readonly List<YieldMarker> _yields = new();
 
-        private List<int> _debugCookies;
+        private List<int>? _debugCookies;
 
         private readonly HashSet<ParameterExpression> _vars = new();
 
@@ -70,7 +72,7 @@ namespace Microsoft.Scripting.Ast {
         private readonly List<ParameterExpression> _temps = new();
 
         // Variables used to support goto-with-value
-        private Dictionary<LabelTarget, LabelInfo> _labelTemps;
+        private Dictionary<LabelTarget, LabelInfo>? _labelTemps;
 
         internal GeneratorRewriter(GeneratorExpression generator) {
             _generator = generator;
@@ -133,7 +135,7 @@ namespace Microsoft.Scripting.Ast {
             // We can't create a ConstantExpression of _debugCookies array here because we walk the tree
             // after constants have already been rewritten.  Instead we create a NewArrayExpression node
             // which initializes the array with contents from _debugCookies
-            Expression debugCookiesArray = null;
+            Expression? debugCookiesArray = null;
             if (_debugCookies is not null) {
                 Expression[] debugCookies = new Expression[_debugCookies.Count];
                 for(int i=0; i < _debugCookies.Count; i++)
@@ -186,8 +188,8 @@ namespace Microsoft.Scripting.Ast {
                     return MakeAssignBlock(variable, value);
                 case ExpressionType.Conditional:
                     return MakeAssignConditional(variable, value);
-                case ExpressionType.Label:
-                    return MakeAssignLabel(variable, (LabelExpression)value);
+                case ExpressionType.Label when value is LabelExpression label && label.Type != typeof(void):
+                    return MakeAssignLabel(variable, label);
             }
             return Expression.Assign(variable, value);
         }
@@ -205,7 +207,8 @@ namespace Microsoft.Scripting.Ast {
         private Expression MakeAssignLabel(ParameterExpression variable, LabelExpression value) {
             GotoRewriteInfo curVariable = new GotoRewriteInfo(variable, Expression.Label(value.Target.Name + "_voided"));
 
-            var defaultValue = new GotoRewriter(this, curVariable, value.Target).Visit(value.DefaultValue);
+            // MakeAssign passes only labels of a non-void type, which have a default value
+            var defaultValue = new GotoRewriter(this, curVariable, value.Target).Visit(value.DefaultValue!);
 
             return MakeAssignLabel(variable, curVariable, defaultValue);
         }
@@ -223,6 +226,7 @@ namespace Microsoft.Scripting.Ast {
             private readonly GeneratorRewriter _rewriter;
 
             public GotoRewriter(GeneratorRewriter rewriter, GotoRewriteInfo gotoInfo, LabelTarget target) {
+                Debug.Assert(target.Type != typeof(void)); // so gotos to it have a value
                 _gotoInfo = gotoInfo;
                 _target = target;
                 _rewriter = rewriter;
@@ -233,7 +237,7 @@ namespace Microsoft.Scripting.Ast {
                     return Expression.Goto(
                         _gotoInfo.VoidTarget,
                         Expression.Block(
-                            _rewriter.MakeAssign(_gotoInfo.Variable, node.Value),
+                            _rewriter.MakeAssign(_gotoInfo.Variable, node.Value!), // the target is not void (asserted in the constructor), so the goto has a value
                             Expression.Default(typeof(void))
                         ),
                         node.Type
@@ -248,8 +252,7 @@ namespace Microsoft.Scripting.Ast {
             var newBlock = new ReadOnlyCollectionBuilder<Expression>(node.Expressions);
 
             Expression blockRhs = newBlock[newBlock.Count - 1];
-            if (blockRhs.NodeType == ExpressionType.Label) {
-                var label = (LabelExpression)blockRhs;
+            if (blockRhs is LabelExpression label && label.Type != typeof(void)) {
                 GotoRewriteInfo curVariable = new GotoRewriteInfo(variable, Expression.Label(label.Target.Name + "_voided"));
 
                 var rewriter = new GotoRewriter(this, curVariable, label.Target);
@@ -257,7 +260,7 @@ namespace Microsoft.Scripting.Ast {
                     newBlock[i] = rewriter.Visit(newBlock[i]);
                 }
 
-                newBlock[newBlock.Count - 1] = MakeAssignLabel(variable, curVariable, rewriter.Visit(label.DefaultValue));
+                newBlock[newBlock.Count - 1] = MakeAssignLabel(variable, curVariable, rewriter.Visit(label.DefaultValue!)); // a label of a non-void type has a default value
             } else {
                 newBlock[newBlock.Count - 1] = MakeAssign(variable, newBlock[newBlock.Count - 1]);
             }
@@ -288,8 +291,8 @@ namespace Microsoft.Scripting.Ast {
             // push a new return label in case the finally block yields
             _returnLabels.Push(Expression.Label());
             // only one of these can be non-null
-            Expression @finally = Visit(node.Finally);
-            Expression fault = Visit(node.Fault);
+            Expression? @finally = Visit(node.Finally);
+            Expression? fault = Visit(node.Fault);
             LabelTarget finallyReturn = _returnLabels.Pop();
             int finallyYields = _yields.Count;
 
@@ -330,7 +333,7 @@ namespace Microsoft.Scripting.Ast {
                 var resetDeferredVars = new List<Expression>();
 
                 block.Add(MakeYieldRouter(node.Body.Type, tryYields, catchYields, tryStart));
-                block.Add(null); // empty slot to fill in later
+                block.Add(null!); // empty slot to fill in later
 
                 for (int i = 0, n = handlers.Count; i < n; i++) {
                     CatchBlock c = handlers[i];
@@ -356,7 +359,7 @@ namespace Microsoft.Scripting.Ast {
 
                     // We need to ensure that filters can access the exception
                     // variable
-                    Expression filter = c.Filter;
+                    Expression? filter = c.Filter;
                     if (filter is not null && c.Variable is not null) {
                         filter = Expression.Block(new[] { c.Variable }, Expression.Assign(c.Variable, exceptionVar), filter);
                     }
@@ -374,7 +377,7 @@ namespace Microsoft.Scripting.Ast {
                     );
 
                     // We need to rewrite rethrows into "throw deferredVar"
-                    var catchBody = new RethrowRewriter { Exception = deferredVar }.Visit(c.Body);
+                    var catchBody = new RethrowRewriter(deferredVar).Visit(c.Body);
 
                     // if (deferredVar != null) {
                     //     ... catch body ...
@@ -436,7 +439,7 @@ namespace Microsoft.Scripting.Ast {
                         Expression.Block(
                             MakeSkipFinallyBlock(finallyReturn),
                             inFinallyRouter,
-                            @finally,
+                            @finally!, // the yields are in the finally, as there are none in a fault
                             Expression.Condition(
                                 Expression.NotEqual(saved, AstUtils.Constant(null, saved.Type)),
                                 Expression.Throw(saved),
@@ -472,11 +475,15 @@ namespace Microsoft.Scripting.Ast {
         }
 
         private sealed class RethrowRewriter : ExpressionVisitor {
-            internal ParameterExpression Exception;
+            private readonly ParameterExpression _exception;
+
+            internal RethrowRewriter(ParameterExpression exception) {
+                _exception = exception;
+            }
 
             protected override Expression VisitUnary(UnaryExpression node) {
                 if (node.NodeType == ExpressionType.Throw && node.Operand is null) {
-                    return Expression.Throw(Exception, node.Type);
+                    return Expression.Throw(_exception, node.Type);
                 }
                 return base.VisitUnary(node);
             }
@@ -506,9 +513,9 @@ namespace Microsoft.Scripting.Ast {
         // This is copied from the base implementation. 
         // Just want to make sure we disallow yield in filters
         protected override CatchBlock VisitCatchBlock(CatchBlock node) {
-            ParameterExpression v = VisitAndConvert(node.Variable, "VisitCatchBlock");
+            ParameterExpression? v = VisitAndConvert(node.Variable, "VisitCatchBlock");
             int yields = _yields.Count;
-            Expression f = Visit(node.Filter);
+            Expression? f = Visit(node.Filter);
             if (yields != _yields.Count) {
                 // No one needs this yet, and it's not clear what it should even do
                 throw new NotSupportedException("yield in filter is not allowed");
@@ -637,7 +644,7 @@ namespace Microsoft.Scripting.Ast {
 
             LabelInfo info = GetLabelInfo(node.Target);
             return Expression.Block(
-                MakeAssign(info.Temp, Visit(node.DefaultValue)),
+                MakeAssign(info.Temp, Visit(node.DefaultValue!)), // a label of a non-void type has a default value
                 Expression.Label(info.NewLabel),
                 info.Temp
             );
@@ -650,7 +657,7 @@ namespace Microsoft.Scripting.Ast {
 
             LabelInfo info = GetLabelInfo(node.Target);
             return Expression.Block(
-                MakeAssign(info.Temp, Visit(node.Value)),
+                MakeAssign(info.Temp, Visit(node.Value!)), // a goto to a label of a non-void type has a value
                 Expression.MakeGoto(node.Kind, info.NewLabel, null, node.Type)
             );
         }
@@ -658,7 +665,7 @@ namespace Microsoft.Scripting.Ast {
         private LabelInfo GetLabelInfo(LabelTarget label) {
             _labelTemps ??= new Dictionary<LabelTarget, LabelInfo>();
 
-            if (!_labelTemps.TryGetValue(label, out LabelInfo temp)) {
+            if (!_labelTemps.TryGetValue(label, out LabelInfo? temp)) {
                 _labelTemps[label] = temp = new LabelInfo(label);
             }
 
@@ -677,7 +684,7 @@ namespace Microsoft.Scripting.Ast {
         }
 
         private Expression ToTemp(ReadOnlyCollectionBuilder<Expression> block, Expression e) {
-            Debug.Assert(e is not null);
+            Assert.NotNull(e);
             if (IsConstant(e)) {
                 return e;
             }
@@ -701,11 +708,11 @@ namespace Microsoft.Scripting.Ast {
             return Rewrite(node, null, arguments, (e, args) => factory(args));
         }
 
-        private Expression Rewrite(Expression node, Expression expr, ReadOnlyCollection<Expression> arguments,
-            Func<Expression, ReadOnlyCollection<Expression>, Expression> factory) {
+        private Expression Rewrite(Expression node, Expression? expr, ReadOnlyCollection<Expression> arguments,
+            Func<Expression?, ReadOnlyCollection<Expression>, Expression> factory) {
 
             int yields = _yields.Count;
-            Expression newExpr = expr is not null ? Visit(expr) : null;
+            Expression? newExpr = expr is not null ? Visit(expr) : null;
 
             // TODO(opt): If we tracked the last argument that contains yield we wouldn't need to spill the rest of the arguments into locals.
             ReadOnlyCollection<Expression> newArgs = Visit(arguments);
@@ -731,7 +738,11 @@ namespace Microsoft.Scripting.Ast {
         }
 
         // We need to rewrite unary expressions as well since ETs don't support jumping into unary expressions. 
-        private Expression Rewrite(Expression node, Expression expr, Func<Expression, Expression> factory) {
+        private Expression Rewrite(Expression node, Expression? expr, Func<Expression, Expression> factory) {
+            if (expr is null) {
+                return node; // nothing to rewrite, e.g. in a static member access or a rethrow
+            }
+
             int yields = _yields.Count;
             Expression newExpr = Visit(expr);
             if (newExpr == expr) {
@@ -809,7 +820,8 @@ namespace Microsoft.Scripting.Ast {
 
                         case ExpressionType.Index:
                             var index = (IndexExpression)node.Left;
-                            left = index.Update((index.Object is not null ? ToTemp(block, index.Object) : null), ToTemp(block, index.Arguments));
+                            // IndexExpression.Update accepts a null object (of a static indexed property), despite its annotation
+                            left = index.Update((index.Object is not null ? ToTemp(block, index.Object) : null)!, ToTemp(block, index.Arguments));
                             break;
 
                         case ExpressionType.Parameter:
@@ -843,11 +855,12 @@ namespace Microsoft.Scripting.Ast {
         }
 
         protected override Expression VisitIndex(IndexExpression node) {
-            return Rewrite(node, node.Object, node.Arguments, node.Update);
+            // IndexExpression.Update accepts a null object (of a static indexed property), despite its annotation
+            return Rewrite(node, node.Object, node.Arguments, (obj, args) => node.Update(obj!, args));
         }
 
         protected override Expression VisitInvocation(InvocationExpression node) {
-            return Rewrite(node, node.Expression, node.Arguments, node.Update);
+            return Rewrite(node, node.Expression, node.Arguments, (expr, args) => node.Update(expr!, args)); // node.Expression is not null, so neither is its rewrite
         }
 
         protected override Expression VisitMethodCall(MethodCallExpression node) {

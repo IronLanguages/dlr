@@ -2,14 +2,18 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
+using Microsoft.Scripting.Utils;
+
 namespace Microsoft.Scripting.Interpreter {
     internal sealed class LoadObjectInstruction : Instruction {
-        private readonly object _value;
+        private readonly object? _value;
 
-        internal LoadObjectInstruction(object value) {
+        internal LoadObjectInstruction(object? value) {
             _value = value;
         }
 
@@ -39,7 +43,8 @@ namespace Microsoft.Scripting.Interpreter {
             return +1;
         }
 
-        public override string ToDebugString(int instructionIndex, object cookie, Func<int, int> labelIndexer, IList<object> objects) {
+        public override string ToDebugString(int instructionIndex, object? cookie, Func<int, int> labelIndexer, IList<object>? objects) {
+            ContractUtils.RequiresNotNull(objects, nameof(objects));
             return $"LoadCached({_index}: {objects[(int)_index]})";
         }
         

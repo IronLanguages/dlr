@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Linq.Expressions;
 
 using System;
@@ -16,6 +18,9 @@ using Microsoft.Scripting.Runtime;
 using System.Dynamic;
 
 namespace Microsoft.Scripting.Interpreter {
+    // The Invoke overloads pass a null argument to the target as default(T), which is null for a reference type T,
+    // just as reflection would. T is taken from the target's signature by reflection, without nullability, hence default(T)!.
+
     #region Generated Reflected Caller
 
     // *** BEGIN GENERATED CODE ***
@@ -25,7 +30,7 @@ namespace Microsoft.Scripting.Interpreter {
         private const int MaxHelpers = 10;
         private const int MaxArgs = 3;
 
-        public virtual object InvokeInstance(object instance, params object[] args) {
+        public virtual object? InvokeInstance(object? instance, params object?[] args) {
             switch(args.Length) {
                 case 0: return Invoke(instance);
                 case 1: return Invoke(instance, args[0]);
@@ -40,7 +45,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
-        public virtual object Invoke(params object[] args) {
+        public virtual object? Invoke(params object?[] args) {
             switch(args.Length) {
                 case 0: return Invoke();
                 case 1: return Invoke(args[0]);
@@ -56,16 +61,16 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
-        public virtual object Invoke() { throw new InvalidOperationException(); }
-        public virtual object Invoke(object arg0) { throw new InvalidOperationException(); }
-        public virtual object Invoke(object arg0, object arg1) { throw new InvalidOperationException(); }
-        public virtual object Invoke(object arg0, object arg1, object arg2) { throw new InvalidOperationException(); }
-        public virtual object Invoke(object arg0, object arg1, object arg2, object arg3) { throw new InvalidOperationException(); }
-        public virtual object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4) { throw new InvalidOperationException(); }
-        public virtual object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4, object arg5) { throw new InvalidOperationException(); }
-        public virtual object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4, object arg5, object arg6) { throw new InvalidOperationException(); }
-        public virtual object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4, object arg5, object arg6, object arg7) { throw new InvalidOperationException(); }
-        public virtual object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4, object arg5, object arg6, object arg7, object arg8) { throw new InvalidOperationException(); }
+        public virtual object? Invoke() { throw new InvalidOperationException(); }
+        public virtual object? Invoke(object? arg0) { throw new InvalidOperationException(); }
+        public virtual object? Invoke(object? arg0, object? arg1) { throw new InvalidOperationException(); }
+        public virtual object? Invoke(object? arg0, object? arg1, object? arg2) { throw new InvalidOperationException(); }
+        public virtual object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3) { throw new InvalidOperationException(); }
+        public virtual object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4) { throw new InvalidOperationException(); }
+        public virtual object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5) { throw new InvalidOperationException(); }
+        public virtual object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5, object? arg6) { throw new InvalidOperationException(); }
+        public virtual object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5, object? arg6, object? arg7) { throw new InvalidOperationException(); }
+        public virtual object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5, object? arg6, object? arg7, object? arg8) { throw new InvalidOperationException(); }
 
         /// <summary>
         /// Fast creation works if we have a known primitive types for the entire
@@ -82,7 +87,7 @@ namespace Microsoft.Scripting.Interpreter {
         /// we can fallback to object due to relaxed delegates.
         /// </summary>
         private static CallInstruction FastCreate(MethodInfo target, ParameterInfo[] pi) {
-            Type t = TryGetParameterOrReturnType(target, pi, 0);
+            Type? t = TryGetParameterOrReturnType(target, pi, 0);
             if (t is null) {
                 return new ActionCallInstruction(target);
             }
@@ -116,7 +121,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         private static CallInstruction FastCreate<T0>(MethodInfo target, ParameterInfo[] pi) {
-            Type t = TryGetParameterOrReturnType(target, pi, 1);
+            Type? t = TryGetParameterOrReturnType(target, pi, 1);
             if (t is null) {
                 if (target.ReturnType == typeof(void)) {
                     return new ActionCallInstruction<T0>(target);
@@ -153,7 +158,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         private static CallInstruction FastCreate<T0, T1>(MethodInfo target, ParameterInfo[] pi) {
-            Type t = TryGetParameterOrReturnType(target, pi, 2);
+            Type? t = TryGetParameterOrReturnType(target, pi, 2);
             if (t is null) {
                 if (target.ReturnType == typeof(void)) {
                     return new ActionCallInstruction<T0, T1>(target);
@@ -396,7 +401,7 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Action)target.CreateDelegate(typeof(Action));
         }
 
-        public override object Invoke() {
+        public override object? Invoke() {
             _target();
             return null;
         }
@@ -421,8 +426,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Action<T0>)target.CreateDelegate(typeof(Action<T0>));
         }
 
-        public override object Invoke(object arg0) {
-            _target(arg0 is not null ? (T0)arg0 : default(T0));
+        public override object? Invoke(object? arg0) {
+            _target(arg0 is not null ? (T0)arg0 : default(T0)!);
             return null;
         }
 
@@ -446,8 +451,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Action<T0, T1>)target.CreateDelegate(typeof(Action<T0, T1>));
         }
 
-        public override object Invoke(object arg0, object arg1) {
-            _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1));
+        public override object? Invoke(object? arg0, object? arg1) {
+            _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!);
             return null;
         }
 
@@ -471,8 +476,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Action<T0, T1, T2>)target.CreateDelegate(typeof(Action<T0, T1, T2>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2) {
-            _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2) {
+            _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!);
             return null;
         }
 
@@ -496,8 +501,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Action<T0, T1, T2, T3>)target.CreateDelegate(typeof(Action<T0, T1, T2, T3>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2, object arg3) {
-            _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2), arg3 is not null ? (T3)arg3 : default(T3));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3) {
+            _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!, arg3 is not null ? (T3)arg3 : default(T3)!);
             return null;
         }
 
@@ -521,8 +526,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Action<T0, T1, T2, T3, T4>)target.CreateDelegate(typeof(Action<T0, T1, T2, T3, T4>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4) {
-            _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2), arg3 is not null ? (T3)arg3 : default(T3), arg4 is not null ? (T4)arg4 : default(T4));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4) {
+            _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!, arg3 is not null ? (T3)arg3 : default(T3)!, arg4 is not null ? (T4)arg4 : default(T4)!);
             return null;
         }
 
@@ -546,8 +551,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Action<T0, T1, T2, T3, T4, T5>)target.CreateDelegate(typeof(Action<T0, T1, T2, T3, T4, T5>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4, object arg5) {
-            _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2), arg3 is not null ? (T3)arg3 : default(T3), arg4 is not null ? (T4)arg4 : default(T4), arg5 is not null ? (T5)arg5 : default(T5));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5) {
+            _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!, arg3 is not null ? (T3)arg3 : default(T3)!, arg4 is not null ? (T4)arg4 : default(T4)!, arg5 is not null ? (T5)arg5 : default(T5)!);
             return null;
         }
 
@@ -571,8 +576,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Action<T0, T1, T2, T3, T4, T5, T6>)target.CreateDelegate(typeof(Action<T0, T1, T2, T3, T4, T5, T6>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4, object arg5, object arg6) {
-            _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2), arg3 is not null ? (T3)arg3 : default(T3), arg4 is not null ? (T4)arg4 : default(T4), arg5 is not null ? (T5)arg5 : default(T5), arg6 is not null ? (T6)arg6 : default(T6));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5, object? arg6) {
+            _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!, arg3 is not null ? (T3)arg3 : default(T3)!, arg4 is not null ? (T4)arg4 : default(T4)!, arg5 is not null ? (T5)arg5 : default(T5)!, arg6 is not null ? (T6)arg6 : default(T6)!);
             return null;
         }
 
@@ -596,8 +601,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Action<T0, T1, T2, T3, T4, T5, T6, T7>)target.CreateDelegate(typeof(Action<T0, T1, T2, T3, T4, T5, T6, T7>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4, object arg5, object arg6, object arg7) {
-            _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2), arg3 is not null ? (T3)arg3 : default(T3), arg4 is not null ? (T4)arg4 : default(T4), arg5 is not null ? (T5)arg5 : default(T5), arg6 is not null ? (T6)arg6 : default(T6), arg7 is not null ? (T7)arg7 : default(T7));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5, object? arg6, object? arg7) {
+            _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!, arg3 is not null ? (T3)arg3 : default(T3)!, arg4 is not null ? (T4)arg4 : default(T4)!, arg5 is not null ? (T5)arg5 : default(T5)!, arg6 is not null ? (T6)arg6 : default(T6)!, arg7 is not null ? (T7)arg7 : default(T7)!);
             return null;
         }
 
@@ -621,8 +626,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Action<T0, T1, T2, T3, T4, T5, T6, T7, T8>)target.CreateDelegate(typeof(Action<T0, T1, T2, T3, T4, T5, T6, T7, T8>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4, object arg5, object arg6, object arg7, object arg8) {
-            _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2), arg3 is not null ? (T3)arg3 : default(T3), arg4 is not null ? (T4)arg4 : default(T4), arg5 is not null ? (T5)arg5 : default(T5), arg6 is not null ? (T6)arg6 : default(T6), arg7 is not null ? (T7)arg7 : default(T7), arg8 is not null ? (T8)arg8 : default(T8));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5, object? arg6, object? arg7, object? arg8) {
+            _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!, arg3 is not null ? (T3)arg3 : default(T3)!, arg4 is not null ? (T4)arg4 : default(T4)!, arg5 is not null ? (T5)arg5 : default(T5)!, arg6 is not null ? (T6)arg6 : default(T6)!, arg7 is not null ? (T7)arg7 : default(T7)!, arg8 is not null ? (T8)arg8 : default(T8)!);
             return null;
         }
 
@@ -646,7 +651,7 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Func<TRet>)target.CreateDelegate(typeof(Func<TRet>));
         }
 
-        public override object Invoke() {
+        public override object? Invoke() {
             return _target();
         }
 
@@ -670,8 +675,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Func<T0, TRet>)target.CreateDelegate(typeof(Func<T0, TRet>));
         }
 
-        public override object Invoke(object arg0) {
-            return _target(arg0 is not null ? (T0)arg0 : default(T0));
+        public override object? Invoke(object? arg0) {
+            return _target(arg0 is not null ? (T0)arg0 : default(T0)!);
         }
 
         public override int Run(InterpretedFrame frame) {
@@ -694,8 +699,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Func<T0, T1, TRet>)target.CreateDelegate(typeof(Func<T0, T1, TRet>));
         }
 
-        public override object Invoke(object arg0, object arg1) {
-            return _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1));
+        public override object? Invoke(object? arg0, object? arg1) {
+            return _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!);
         }
 
         public override int Run(InterpretedFrame frame) {
@@ -718,8 +723,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Func<T0, T1, T2, TRet>)target.CreateDelegate(typeof(Func<T0, T1, T2, TRet>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2) {
-            return _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2) {
+            return _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!);
         }
 
         public override int Run(InterpretedFrame frame) {
@@ -742,8 +747,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Func<T0, T1, T2, T3, TRet>)target.CreateDelegate(typeof(Func<T0, T1, T2, T3, TRet>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2, object arg3) {
-            return _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2), arg3 is not null ? (T3)arg3 : default(T3));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3) {
+            return _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!, arg3 is not null ? (T3)arg3 : default(T3)!);
         }
 
         public override int Run(InterpretedFrame frame) {
@@ -766,8 +771,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Func<T0, T1, T2, T3, T4, TRet>)target.CreateDelegate(typeof(Func<T0, T1, T2, T3, T4, TRet>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4) {
-            return _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2), arg3 is not null ? (T3)arg3 : default(T3), arg4 is not null ? (T4)arg4 : default(T4));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4) {
+            return _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!, arg3 is not null ? (T3)arg3 : default(T3)!, arg4 is not null ? (T4)arg4 : default(T4)!);
         }
 
         public override int Run(InterpretedFrame frame) {
@@ -790,8 +795,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Func<T0, T1, T2, T3, T4, T5, TRet>)target.CreateDelegate(typeof(Func<T0, T1, T2, T3, T4, T5, TRet>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4, object arg5) {
-            return _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2), arg3 is not null ? (T3)arg3 : default(T3), arg4 is not null ? (T4)arg4 : default(T4), arg5 is not null ? (T5)arg5 : default(T5));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5) {
+            return _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!, arg3 is not null ? (T3)arg3 : default(T3)!, arg4 is not null ? (T4)arg4 : default(T4)!, arg5 is not null ? (T5)arg5 : default(T5)!);
         }
 
         public override int Run(InterpretedFrame frame) {
@@ -814,8 +819,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Func<T0, T1, T2, T3, T4, T5, T6, TRet>)target.CreateDelegate(typeof(Func<T0, T1, T2, T3, T4, T5, T6, TRet>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4, object arg5, object arg6) {
-            return _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2), arg3 is not null ? (T3)arg3 : default(T3), arg4 is not null ? (T4)arg4 : default(T4), arg5 is not null ? (T5)arg5 : default(T5), arg6 is not null ? (T6)arg6 : default(T6));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5, object? arg6) {
+            return _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!, arg3 is not null ? (T3)arg3 : default(T3)!, arg4 is not null ? (T4)arg4 : default(T4)!, arg5 is not null ? (T5)arg5 : default(T5)!, arg6 is not null ? (T6)arg6 : default(T6)!);
         }
 
         public override int Run(InterpretedFrame frame) {
@@ -838,8 +843,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Func<T0, T1, T2, T3, T4, T5, T6, T7, TRet>)target.CreateDelegate(typeof(Func<T0, T1, T2, T3, T4, T5, T6, T7, TRet>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4, object arg5, object arg6, object arg7) {
-            return _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2), arg3 is not null ? (T3)arg3 : default(T3), arg4 is not null ? (T4)arg4 : default(T4), arg5 is not null ? (T5)arg5 : default(T5), arg6 is not null ? (T6)arg6 : default(T6), arg7 is not null ? (T7)arg7 : default(T7));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5, object? arg6, object? arg7) {
+            return _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!, arg3 is not null ? (T3)arg3 : default(T3)!, arg4 is not null ? (T4)arg4 : default(T4)!, arg5 is not null ? (T5)arg5 : default(T5)!, arg6 is not null ? (T6)arg6 : default(T6)!, arg7 is not null ? (T7)arg7 : default(T7)!);
         }
 
         public override int Run(InterpretedFrame frame) {
@@ -862,8 +867,8 @@ namespace Microsoft.Scripting.Interpreter {
             _target = (Func<T0, T1, T2, T3, T4, T5, T6, T7, T8, TRet>)target.CreateDelegate(typeof(Func<T0, T1, T2, T3, T4, T5, T6, T7, T8, TRet>));
         }
 
-        public override object Invoke(object arg0, object arg1, object arg2, object arg3, object arg4, object arg5, object arg6, object arg7, object arg8) {
-            return _target(arg0 is not null ? (T0)arg0 : default(T0), arg1 is not null ? (T1)arg1 : default(T1), arg2 is not null ? (T2)arg2 : default(T2), arg3 is not null ? (T3)arg3 : default(T3), arg4 is not null ? (T4)arg4 : default(T4), arg5 is not null ? (T5)arg5 : default(T5), arg6 is not null ? (T6)arg6 : default(T6), arg7 is not null ? (T7)arg7 : default(T7), arg8 is not null ? (T8)arg8 : default(T8));
+        public override object? Invoke(object? arg0, object? arg1, object? arg2, object? arg3, object? arg4, object? arg5, object? arg6, object? arg7, object? arg8) {
+            return _target(arg0 is not null ? (T0)arg0 : default(T0)!, arg1 is not null ? (T1)arg1 : default(T1)!, arg2 is not null ? (T2)arg2 : default(T2)!, arg3 is not null ? (T3)arg3 : default(T3)!, arg4 is not null ? (T4)arg4 : default(T4)!, arg5 is not null ? (T5)arg5 : default(T5)!, arg6 is not null ? (T6)arg6 : default(T6)!, arg7 is not null ? (T7)arg7 : default(T7)!, arg8 is not null ? (T8)arg8 : default(T8)!);
         }
 
         public override int Run(InterpretedFrame frame) {
@@ -874,13 +879,13 @@ namespace Microsoft.Scripting.Interpreter {
     }
 
     internal sealed partial class MethodInfoCallInstruction : CallInstruction {
-        public override object Invoke() {
+        public override object? Invoke() {
             return InvokeWorker();
         }
-        public override object Invoke(object arg0) {
+        public override object? Invoke(object? arg0) {
             return InvokeWorker(arg0);
         }
-        public override object Invoke(object arg0, object arg1) {
+        public override object? Invoke(object? arg0, object? arg1) {
             return InvokeWorker(arg0, arg1);
         }
     }

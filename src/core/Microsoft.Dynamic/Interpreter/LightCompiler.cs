@@ -1164,8 +1164,24 @@ namespace Microsoft.Scripting.Interpreter {
             CompileBlockEnd(end);
         }
 
+        // A fault block is a handler which catches everything, runs the block and rethrows.
+        private static TryExpression ReduceFault(TryExpression node) {
+            Expression body = node.Type == typeof(void) && node.Body.Type != typeof(void)
+                ? Expression.Block(typeof(void), node.Body)
+                : node.Body;
+
+            return Expression.MakeTry(node.Type, body, null, null, new[] {
+                Expression.Catch(typeof(Exception), Expression.Block(node.Type, node.Fault, Expression.Rethrow(node.Type)))
+            });
+        }
+
         private void CompileTryExpression(Expression expr) {
             var node = (TryExpression)expr;
+
+            if (node.Fault is not null) {
+                Compile(ReduceFault(node));
+                return;
+            }
 
             BranchLabel end = Instructions.MakeLabel();
             BranchLabel gotoEnd = Instructions.MakeLabel();
@@ -1179,9 +1195,10 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             PushLabelBlock(LabelScopeKind.Try);
-            Compile(node.Body);
+            // the values of the bodies of a void expression are discarded
+            bool hasValue = node.Type != typeof(void);
+            Compile(node.Body, !hasValue);
 
-            bool hasValue = node.Body.Type != typeof(void);
             int tryEnd = Instructions.Count;
 
             // handlers jump here:
@@ -1242,12 +1259,11 @@ namespace Microsoft.Scripting.Interpreter {
                     int handlerStart = Instructions.Count;
 
                     CompileSetVariable(parameter, true);
-                    Compile(handler.Body);
+                    Compile(handler.Body, !hasValue);
 
                     _exceptionForRethrowStack.Pop();
 
                     // keep the value of the body on the stack:
-                    Debug.Assert(hasValue == (handler.Body.Type != typeof(void)));
                     Instructions.EmitLeaveExceptionHandler(hasValue, gotoEnd);
 
                     _handlers.Add(new ExceptionHandler(tryStart, tryEnd, handlerLabel, handlerStart, handler.Test));
@@ -1255,10 +1271,6 @@ namespace Microsoft.Scripting.Interpreter {
                     PopLabelBlock(LabelScopeKind.Catch);
                 
                     _locals.UndefineLocal(local, Instructions.Count);
-                }
-
-                if (node.Fault is not null) {
-                    throw new NotImplementedException();
                 }
             }
             
@@ -1553,9 +1565,22 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA1801:ReviewUnusedParameters", MessageId = "expr")]
+        // compound assignments and increment/decrement assignments
         private void CompileReducibleExpression(Expression expr) {
-            throw new System.NotImplementedException();
+            Expression target = expr is BinaryExpression binary ? binary.Left : ((UnaryExpression)expr).Operand;
+            Expression instance = target switch {
+                MemberExpression member => member.Expression,
+                IndexExpression index => index.Object,
+                _ => null
+            };
+
+            // The reduction copies the instance into a temporary variable. The interpreter does not copy
+            // value types there, so it would modify the original, unlike the compiled code.
+            if (instance is not null && instance.Type.IsValueType) {
+                throw new NotImplementedException("Compound assignment to a member of a value type");
+            }
+
+            Compile(expr.Reduce());
         }
 
         internal void Compile(Expression expr, bool asVoid) {
