@@ -2,9 +2,12 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -13,7 +16,7 @@ using System.Threading.Tasks;
 using Microsoft.Scripting.Utils;
 
 namespace Microsoft.Scripting.Interpreter {
-    using LoopFunc = Func<object[], StrongBox<object>[], InterpretedFrame, int>;
+    using LoopFunc = Func<object?[], StrongBox<object?>[], InterpretedFrame, int>;
 
     internal abstract class OffsetInstruction : Instruction {
         internal const int Unknown = Int32.MinValue;
@@ -23,7 +26,7 @@ namespace Microsoft.Scripting.Interpreter {
         protected int _offset = Unknown;
 
         public int Offset => _offset;
-        public abstract Instruction[] Cache { get; }
+        public abstract Instruction?[]? Cache { get; }
 
         public Instruction Fixup(int offset) {
             Debug.Assert(_offset == Unknown && offset != Unknown);
@@ -37,7 +40,7 @@ namespace Microsoft.Scripting.Interpreter {
             return this;
         }
 
-        public override string ToDebugString(int instructionIndex, object cookie, Func<int, int> labelIndexer, IList<object> objects) {
+        public override string ToDebugString(int instructionIndex, object? cookie, Func<int, int> labelIndexer, IList<object>? objects) {
             return ToString() + (_offset != Unknown ? " -> " + (instructionIndex + _offset).ToString() : "");
         }
 
@@ -47,9 +50,9 @@ namespace Microsoft.Scripting.Interpreter {
     }
 
     internal sealed class BranchFalseInstruction : OffsetInstruction {
-        private static Instruction[] _cache;
+        private static Instruction?[]? _cache;
 
-        public override Instruction[] Cache => _cache ?? (_cache = new Instruction[CacheSize]);
+        public override Instruction?[] Cache => _cache ??= new Instruction[CacheSize];
 
         public override int ConsumedStack => 1;
 
@@ -65,9 +68,9 @@ namespace Microsoft.Scripting.Interpreter {
     }
 
     internal sealed class BranchTrueInstruction : OffsetInstruction {
-        private static Instruction[] _cache;
+        private static Instruction?[]? _cache;
 
-        public override Instruction[] Cache => _cache ?? (_cache = new Instruction[CacheSize]);
+        public override Instruction?[] Cache => _cache ??= new Instruction[CacheSize];
 
         public override int ConsumedStack => 1;
 
@@ -83,9 +86,9 @@ namespace Microsoft.Scripting.Interpreter {
     }
 
     internal sealed class CoalescingBranchInstruction : OffsetInstruction {
-        private static Instruction[] _cache;
+        private static Instruction?[]? _cache;
 
-        public override Instruction[] Cache => _cache ?? (_cache = new Instruction[CacheSize]);
+        public override Instruction?[] Cache => _cache ??= new Instruction[CacheSize];
 
         public override int ConsumedStack => 1;
         public override int ProducedStack => 1;
@@ -102,9 +105,9 @@ namespace Microsoft.Scripting.Interpreter {
     }
 
     internal sealed class BranchInstruction : OffsetInstruction {
-        private static Instruction[][][] _caches;
+        private static Instruction?[]?[][]? _caches;
 
-        public override Instruction[] Cache {
+        public override Instruction?[] Cache {
             get {
                 _caches ??= new Instruction[2][][] { new Instruction[2][], new Instruction[2][] };
                 return _caches[ConsumedStack][ProducedStack] ?? (_caches[ConsumedStack][ProducedStack] = new Instruction[CacheSize]);
@@ -147,7 +150,7 @@ namespace Microsoft.Scripting.Interpreter {
             return frame.Interpreter._labels[_labelIndex];
         }
 
-        public override string ToDebugString(int instructionIndex, object cookie, Func<int, int> labelIndexer, IList<object> objects) {
+        public override string ToDebugString(int instructionIndex, object? cookie, Func<int, int> labelIndexer, IList<object>? objects) {
             int targetIndex = labelIndexer(_labelIndex);
             return ToString() + (targetIndex != BranchLabel.UnknownIndex ? " -> " + targetIndex.ToString() : "");
         }
@@ -183,7 +186,7 @@ namespace Microsoft.Scripting.Interpreter {
     /// </summary>
     internal sealed class GotoInstruction : IndexedBranchInstruction {
         private const int Variants = 4;
-        private static readonly GotoInstruction[] Cache = new GotoInstruction[Variants * CacheSize];
+        private static readonly GotoInstruction?[] Cache = new GotoInstruction[Variants * CacheSize];
 
         private readonly bool _hasResult;
 
@@ -225,7 +228,7 @@ namespace Microsoft.Scripting.Interpreter {
     }
 
     internal sealed class EnterTryFinallyInstruction : IndexedBranchInstruction {
-        private static readonly EnterTryFinallyInstruction[] Cache = new EnterTryFinallyInstruction[CacheSize];
+        private static readonly EnterTryFinallyInstruction?[] Cache = new EnterTryFinallyInstruction[CacheSize];
 
         public override int ProducedContinuations => 1;
 
@@ -319,7 +322,7 @@ namespace Microsoft.Scripting.Interpreter {
     /// The last instruction of a catch exception handler.
     /// </summary>
     internal sealed class LeaveExceptionHandlerInstruction : IndexedBranchInstruction {
-        private static readonly LeaveExceptionHandlerInstruction[] Cache = new LeaveExceptionHandlerInstruction[2 * CacheSize];
+        private static readonly LeaveExceptionHandlerInstruction?[] Cache = new LeaveExceptionHandlerInstruction[2 * CacheSize];
 
         private readonly bool _hasValue;
 
@@ -423,9 +426,9 @@ namespace Microsoft.Scripting.Interpreter {
     internal sealed class EnterLoopInstruction : Instruction {
         private readonly int _instructionIndex;
         private readonly Lock _compileLock = new();
-        private Dictionary<ParameterExpression, LocalVariable> _variables;
-        private Dictionary<ParameterExpression, LocalVariable> _closureVariables;
-        private LoopExpression _loop;
+        private Dictionary<ParameterExpression, LocalVariable>? _variables;
+        private Dictionary<ParameterExpression, LocalVariable>? _closureVariables;
+        private LoopExpression? _loop;
         private int _loopEnd;
         private int _compilationThreshold;
 
@@ -465,9 +468,12 @@ namespace Microsoft.Scripting.Interpreter {
             return 1;
         }
 
+        // Compile clears _loop and _variables together.
+        [MemberNotNullWhen(false, nameof(_loop))]
+        [MemberNotNullWhen(false, nameof(_variables))]
         private bool Compiled => _loop is null;
 
-        private void Compile(object frameObj) {
+        private void Compile(object? frameObj) {
             if (Compiled) {
                 return;
             }
@@ -479,7 +485,7 @@ namespace Microsoft.Scripting.Interpreter {
 
                 PerfTrack.NoteEvent(PerfTrack.Categories.Compiler, "Interpreted loop compiled");
 
-                InterpretedFrame frame = (InterpretedFrame)frameObj;
+                InterpretedFrame frame = (InterpretedFrame)frameObj!; // Run passes the frame, also as the task state
                 var compiler = new LoopCompiler(_loop, frame.Interpreter.LabelMapping, _variables, _closureVariables, _instructionIndex, _loopEnd);
                 var instructions = frame.Interpreter.Instructions.Instructions;
 

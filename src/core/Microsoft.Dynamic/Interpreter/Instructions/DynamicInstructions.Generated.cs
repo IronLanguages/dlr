@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
 
 using System;
 using System.Runtime.CompilerServices;
@@ -9,7 +10,7 @@ using Microsoft.Scripting.Utils;
 
 namespace Microsoft.Scripting.Interpreter {
     internal partial class DynamicInstructionN {
-        internal static Type GetDynamicInstructionType(Type delegateType) {
+        internal static Type? GetDynamicInstructionType(Type delegateType) {
             Type[] argTypes = delegateType.GetGenericArguments();
             if (argTypes.Length == 0) return null;
             Type genericType;
@@ -47,7 +48,7 @@ namespace Microsoft.Scripting.Interpreter {
             return genericType.MakeGenericType(newArgTypes);
         }
 
-        internal static Instruction CreateUntypedInstruction(CallSiteBinder binder, int argCount) {
+        internal static Instruction? CreateUntypedInstruction(CallSiteBinder binder, int argCount) {
             switch (argCount) {
                 #region Generated Untyped Dynamic Instructions
 
@@ -106,7 +107,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -130,7 +131,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -155,7 +156,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -180,7 +181,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -205,7 +206,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -230,7 +231,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -255,7 +256,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -280,7 +281,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -305,7 +306,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -330,7 +331,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -355,7 +356,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -380,7 +381,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -405,7 +406,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -430,7 +431,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -455,7 +456,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
@@ -480,7 +481,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public override string ToString() {
-            return "Dynamic(" + _site.Binder.ToString() + ")";
+            return "Dynamic(" + _site.Binder + ")";
         }
     }
 
