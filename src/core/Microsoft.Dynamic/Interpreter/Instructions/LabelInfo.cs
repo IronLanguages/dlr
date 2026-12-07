@@ -2,9 +2,12 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 
@@ -18,16 +21,16 @@ namespace Microsoft.Scripting.Interpreter {
     /// </summary>
     internal sealed class LabelInfo {
         // The tree node representing this label
-        private readonly LabelTarget _node;
+        private readonly LabelTarget? _node;
 
         // The BranchLabel label, will be mutated if Node is redefined
-        private BranchLabel _label;
+        private BranchLabel? _label;
 
         // The blocks where this label is defined. If it has more than one item,
         // the blocks can't be jumped to except from a child block
         // If there's only 1 block (the common case) it's stored here, if there's multiple blocks it's stored
         // as a HashSet<LabelScopeInfo> 
-        private object _definitions;
+        private object? _definitions;
 
         // Blocks that jump to this block
         private readonly List<LabelScopeInfo> _references = new();
@@ -37,7 +40,7 @@ namespace Microsoft.Scripting.Interpreter {
         // LabelTarget can only be defined in one place
         private bool _acrossBlockJump;
 
-        internal LabelInfo(LabelTarget node) {
+        internal LabelInfo(LabelTarget? node) {
             _node = node;
         }
 
@@ -54,17 +57,19 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         internal void Define(LabelScopeInfo block) {
+            LabelTarget node = _node ?? throw new InvalidOperationException("Cannot define a label without a target.");
+
             // Prevent the label from being shadowed, which enforces cleaner
             // trees. Also we depend on this for simplicity (keeping only one
             // active IL Label per LabelInfo)
-            for (LabelScopeInfo j = block; j is not null; j = j.Parent) {
-                if (j.ContainsTarget(_node)) {
-                    throw new InvalidOperationException($"Label target already defined: {_node.Name}");
+            for (LabelScopeInfo? j = block; j is not null; j = j.Parent) {
+                if (j.ContainsTarget(node)) {
+                    throw new InvalidOperationException($"Label target already defined: {node.Name}");
                 }
             }
 
             AddDefinition(block);
-            block.AddLabelInfo(_node, this);
+            block.AddLabelInfo(node, this);
 
             // Once defined, validate all jumps
             if (HasDefinitions && !HasMultipleDefinitions) {
@@ -87,7 +92,7 @@ namespace Microsoft.Scripting.Interpreter {
 
         private void ValidateJump(LabelScopeInfo reference) {
             // look for a simple jump out
-            for (LabelScopeInfo j = reference; j is not null; j = j.Parent) {
+            for (LabelScopeInfo? j = reference; j is not null; j = j.Parent) {
                 if (DefinedIn(j)) {
                     // found it, jump is valid!
                     return;
@@ -100,23 +105,24 @@ namespace Microsoft.Scripting.Interpreter {
             _acrossBlockJump = true;
 
             if (HasMultipleDefinitions) {
-                throw new InvalidOperationException($"Ambiguous jump {_node.Name}");
+                throw new InvalidOperationException($"Ambiguous jump {_node?.Name}");
             }
 
             // We didn't find an outward jump. Look for a jump across blocks
             LabelScopeInfo def = FirstDefinition();
-            LabelScopeInfo common = CommonNode(def, reference, static b => b.Parent);
+            LabelScopeInfo? common = CommonNode(def, reference, static b => b.Parent);
+            // common is null or an ancestor of both def and reference, so j is not null in the loops below
 
             // Validate that we aren't jumping across a finally
-            for (LabelScopeInfo j = reference; j != common; j = j.Parent) {
-                if (j.Kind == LabelScopeKind.Filter) {
+            for (LabelScopeInfo? j = reference; j != common; j = j.Parent) {
+                if (j!.Kind == LabelScopeKind.Filter) {
                     throw new InvalidOperationException("Control cannot leave filter test");
                 }
             }
 
             // Valdiate that we aren't jumping into a catch or an expression
-            for (LabelScopeInfo j = def; j != common; j = j.Parent) {
-                if (!j.CanJumpInto) {
+            for (LabelScopeInfo? j = def; j != common; j = j.Parent) {
+                if (!j!.CanJumpInto) {
                     if (j.Kind == LabelScopeKind.Expression) {
                         throw new InvalidOperationException("Control cannot enter an expression");
                     }
@@ -133,6 +139,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
+        [MemberNotNull(nameof(_label))]
         private void EnsureLabel(LightCompiler compiler) {
             _label ??= compiler.Instructions.MakeLabel();
         }        
@@ -154,7 +161,7 @@ namespace Microsoft.Scripting.Interpreter {
             if (_definitions is LabelScopeInfo scope) {
                 return scope;
             }
-            return ((HashSet<LabelScopeInfo>)_definitions).First();
+            return ((HashSet<LabelScopeInfo>)_definitions!).First(); // only called once the label has been defined
         }
 
         private void AddDefinition(LabelScopeInfo scope) {
@@ -170,16 +177,16 @@ namespace Microsoft.Scripting.Interpreter {
 
         private bool HasMultipleDefinitions => _definitions is HashSet<LabelScopeInfo>;
 
-        internal static T CommonNode<T>(T first, T second, Func<T, T> parent) where T : class {
+        internal static T? CommonNode<T>(T first, T second, Func<T, T?> parent) where T : class {
             var cmp = EqualityComparer<T>.Default;
             if (cmp.Equals(first, second)) {
                 return first;
             }
             var set = new HashSet<T>(cmp);
-            for (T t = first; t is not null; t = parent(t)) {
+            for (T? t = first; t is not null; t = parent(t)) {
                 set.Add(t);
             }
-            for (T t = second; t is not null; t = parent(t)) {
+            for (T? t = second; t is not null; t = parent(t)) {
                 if (set.Contains(t)) {
                     return t;
                 }
@@ -221,11 +228,11 @@ namespace Microsoft.Scripting.Interpreter {
     // "Kind" property indicates what kind of scope this is.
     //
     internal sealed class LabelScopeInfo {
-        private HybridReferenceDictionary<LabelTarget, LabelInfo> Labels; // lazily allocated, we typically use this only once every 6th-7th block
+        private HybridReferenceDictionary<LabelTarget, LabelInfo>? Labels; // lazily allocated, we typically use this only once every 6th-7th block
         internal readonly LabelScopeKind Kind;
-        internal readonly LabelScopeInfo Parent;
+        internal readonly LabelScopeInfo? Parent;
 
-        internal LabelScopeInfo(LabelScopeInfo parent, LabelScopeKind kind) {
+        internal LabelScopeInfo(LabelScopeInfo? parent, LabelScopeKind kind) {
             Parent = parent;
             Kind = kind;
         }
@@ -254,7 +261,7 @@ namespace Microsoft.Scripting.Interpreter {
             return Labels.ContainsKey(target);
         }
 
-        internal bool TryGetLabelInfo(LabelTarget target, out LabelInfo info) {
+        internal bool TryGetLabelInfo(LabelTarget target, [NotNullWhen(true)] out LabelInfo? info) {
             if (Labels is null) {
                 info = null;
                 return false;

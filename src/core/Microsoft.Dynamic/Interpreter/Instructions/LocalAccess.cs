@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -11,7 +13,7 @@ using Microsoft.Scripting.Runtime;
 
 namespace Microsoft.Scripting.Interpreter {
     internal interface IBoxableInstruction {
-        Instruction BoxIfIndexMatches(int index);
+        Instruction? BoxIfIndexMatches(int index);
     }
 
     internal abstract class LocalAccessInstruction : Instruction {
@@ -21,7 +23,7 @@ namespace Microsoft.Scripting.Interpreter {
             _index = index;
         }
 
-        public override string ToDebugString(int instructionIndex, object cookie, Func<int, int> labelIndexer, IList<object> objects) {
+        public override string ToDebugString(int instructionIndex, object? cookie, Func<int, int> labelIndexer, IList<object>? objects) {
             return cookie is null ? 
                 InstructionName + "(" + _index + ")" : 
                 InstructionName + "(" + cookie + ": " + _index + ")";
@@ -43,7 +45,7 @@ namespace Microsoft.Scripting.Interpreter {
             return +1;
         }
         
-        public Instruction BoxIfIndexMatches(int index) {
+        public Instruction? BoxIfIndexMatches(int index) {
             return (index == _index) ? InstructionList.LoadLocalBoxed(index) : null;
         }
     }
@@ -56,7 +58,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            var box = (StrongBox<object>)frame.Data[_index];
+            var box = (StrongBox<object?>)frame.Data[_index];
             frame.Data[frame.StackIndex++] = box.Value;
             return +1;
         }
@@ -107,7 +109,7 @@ namespace Microsoft.Scripting.Interpreter {
             return +1;
         }
 
-        public Instruction BoxIfIndexMatches(int index) {
+        public Instruction? BoxIfIndexMatches(int index) {
             return (index == _index) ? InstructionList.AssignLocalBoxed(index) : null;
         }
     }
@@ -125,7 +127,7 @@ namespace Microsoft.Scripting.Interpreter {
             return +1;
         }
 
-        public Instruction BoxIfIndexMatches(int index) {
+        public Instruction? BoxIfIndexMatches(int index) {
             return (index == _index) ? InstructionList.StoreLocalBoxed(index) : null;
         }
     }
@@ -139,7 +141,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            var box = (StrongBox<object>)frame.Data[_index];
+            var box = (StrongBox<object?>)frame.Data[_index];
             box.Value = frame.Peek();
             return +1;
         }
@@ -154,7 +156,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 0;
 
         public override int Run(InterpretedFrame frame) {
-            var box = (StrongBox<object>)frame.Data[_index];
+            var box = (StrongBox<object?>)frame.Data[_index];
             box.Value = frame.Data[--frame.StackIndex];
             return +1;
         }
@@ -195,7 +197,7 @@ namespace Microsoft.Scripting.Interpreter {
                 return 1;
             }
 
-            public Instruction BoxIfIndexMatches(int index) {
+            public Instruction? BoxIfIndexMatches(int index) {
                 return (index == _index) ? InstructionList.InitImmutableRefBox(index) : null;
             }
 
@@ -215,7 +217,7 @@ namespace Microsoft.Scripting.Interpreter {
                 return 1;
             }
 
-            public Instruction BoxIfIndexMatches(int index) {
+            public Instruction? BoxIfIndexMatches(int index) {
                 return (index == _index) ? new ImmutableBox(index, _defaultValue) : null;
             }
 
@@ -224,15 +226,15 @@ namespace Microsoft.Scripting.Interpreter {
 
         internal sealed class ImmutableBox : InitializeLocalInstruction {
             // immutable value:
-            private readonly object _defaultValue;
+            private readonly object? _defaultValue;
 
-            internal ImmutableBox(int index, object defaultValue)
+            internal ImmutableBox(int index, object? defaultValue)
                 : base(index) {
                 _defaultValue = defaultValue;
             }
 
             public override int Run(InterpretedFrame frame) {
-                frame.Data[_index] = new StrongBox<object>(_defaultValue);
+                frame.Data[_index] = new StrongBox<object?>(_defaultValue);
                 return 1;
             }
 
@@ -245,7 +247,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             public override int Run(InterpretedFrame frame) {
-                frame.Data[_index] = new StrongBox<object>(frame.Data[_index]);
+                frame.Data[_index] = new StrongBox<object?>(frame.Data[_index]);
                 return 1;
             }
 
@@ -261,7 +263,7 @@ namespace Microsoft.Scripting.Interpreter {
                 return 1;
             }
 
-            public Instruction BoxIfIndexMatches(int index) {
+            public Instruction? BoxIfIndexMatches(int index) {
                 if (index == _index) {
                     return InstructionList.ParameterBox(index);
                 }
@@ -283,14 +285,13 @@ namespace Microsoft.Scripting.Interpreter {
                 try {
                     frame.Data[_index] = Activator.CreateInstance(_type);
                 } catch (TargetInvocationException e) {
-                    ExceptionHelpers.UpdateForRethrow(e.InnerException);
-                    throw e.InnerException;
+                    throw ExceptionHelpers.UpdateForRethrow(e.InnerException!); // reflection wraps the exception thrown by the invoked constructor
                 }
 
                 return 1;
             }
 
-            public Instruction BoxIfIndexMatches(int index) {
+            public Instruction? BoxIfIndexMatches(int index) {
                 return (index == _index) ? new MutableBox(index, _type) : null;
             }
 
@@ -306,7 +307,7 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             public override int Run(InterpretedFrame frame) {
-                frame.Data[_index] = new StrongBox<object>(Activator.CreateInstance(_type));
+                frame.Data[_index] = new StrongBox<object?>(Activator.CreateInstance(_type));
                 return 1;
             }
 

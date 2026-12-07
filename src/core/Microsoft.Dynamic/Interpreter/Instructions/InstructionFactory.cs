@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -31,8 +33,9 @@ namespace Microsoft.Scripting.Interpreter {
 
         internal static InstructionFactory GetFactory(Type type) {
             lock (_factories) {
-                if (!_factories.TryGetValue(type, out InstructionFactory factory)) {
-                    factory = (InstructionFactory)typeof(InstructionFactory<>).MakeGenericType(type).GetDeclaredField("Factory").GetValue(null);
+                if (!_factories.TryGetValue(type, out InstructionFactory? factory)) {
+                    // InstructionFactory<T>.Factory is declared and initialized below
+                    factory = (InstructionFactory)typeof(InstructionFactory<>).MakeGenericType(type).GetDeclaredField(nameof(InstructionFactory<object>.Factory))!.GetValue(null)!;
                     _factories[type] = factory;
                 }
                 return factory;
@@ -51,12 +54,12 @@ namespace Microsoft.Scripting.Interpreter {
     public sealed class InstructionFactory<T> : InstructionFactory {
         public static readonly InstructionFactory Factory = new InstructionFactory<T>();
 
-        private Instruction _getArrayItem;
-        private Instruction _setArrayItem;
-        private Instruction _typeIs;
-        private Instruction _defaultValue;
-        private Instruction _newArray;
-        private Instruction _typeAs;
+        private Instruction? _getArrayItem;
+        private Instruction? _setArrayItem;
+        private Instruction? _typeIs;
+        private Instruction? _defaultValue;
+        private Instruction? _newArray;
+        private Instruction? _typeAs;
 
         private InstructionFactory() { }
 

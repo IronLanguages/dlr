@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Diagnostics;
 using System.Reflection;
 
@@ -53,8 +55,8 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 0;
 
         public override int Run(InterpretedFrame frame) {
-            object value = frame.Pop();
-            object self = frame.Pop();
+            object? value = frame.Pop();
+            object? self = frame.Pop();
             _field.SetValue(self, value);
             return +1;
         }
@@ -72,7 +74,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 0;
 
         public override int Run(InterpretedFrame frame) {
-            object value = frame.Pop();
+            object? value = frame.Pop();
             _field.SetValue(null, value);
             return +1;
         }
