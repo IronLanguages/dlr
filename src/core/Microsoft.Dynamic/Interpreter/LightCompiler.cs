@@ -915,7 +915,8 @@ namespace Microsoft.Scripting.Interpreter {
             for (int i = 0; i < node.Cases.Count; i++) {
                 caseLabels[i] = Instructions.MakeLabel();
                 foreach (Expression testValue in node.Cases[i].TestValues) {
-                    Compile(MakeSwitchTest(value, testValue, node.Comparison));
+                    // this is how the compiler tests the values too, including with a comparison method lifted over nullable values
+                    Compile(Expression.Equal(value, testValue, false, node.Comparison));
                     Instructions.EmitBranchTrue(caseLabels[i]);
                 }
             }
@@ -938,19 +939,6 @@ namespace Microsoft.Scripting.Interpreter {
 
             Instructions.MarkLabel(end.GetLabel(this));
             _locals.UndefineLocal(local, Instructions.Count);
-        }
-
-        private static Expression MakeSwitchTest(Expression value, Expression testValue, MethodInfo comparison) {
-            if (comparison is not null) {
-                ParameterInfo[] parameters = comparison.GetParameters();
-                if (parameters[0].ParameterType.IsAssignableFrom(value.Type) &&
-                    parameters[1].ParameterType.IsAssignableFrom(testValue.Type)) {
-                    return Expression.Call(comparison, value, testValue);
-                }
-            }
-
-            // no method, or a method lifted over nullable values
-            return Expression.Equal(value, testValue, false, comparison);
         }
 
         private void CompileLabelExpression(Expression expr) {
