@@ -617,7 +617,6 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
-        // The lambda returns the log the body appends to, unless an exception escapes.
         [Test]
         public void CapturedCatchVariableTest() {
             var ex = Expression.Variable(typeof(Exception), "ex");
@@ -681,6 +680,7 @@ namespace Microsoft.Dynamic.Test {
             Assert.That(interpreted().Select(f => f()), Is.EqualTo(lambda.Compile()().Select(f => f())));
         }
 
+        // The lambda returns the log the body appends to, unless an exception escapes.
         private static void AssertOutcome(string expected, Func<ParameterExpression, Expression> body) {
             var log = Expression.Variable(typeof(string), "log");
             var lambda = Expression.Lambda<Func<string>>(
