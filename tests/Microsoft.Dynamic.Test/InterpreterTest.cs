@@ -293,6 +293,15 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
+        [TestCase(typeof(int))]
+        [TestCase(typeof(string))]
+        [TestCase(typeof(DayOfWeek?))]
+        public void ArrayLengthTest(Type elementType) {
+            var array = Expression.Parameter(elementType.MakeArrayType(), "array");
+            AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.ArrayLength(array), array),
+                [[null], [Array.CreateInstance(elementType, 0)], [Array.CreateInstance(elementType, 3)]]);
+        }
+
         public struct MutableStruct {
             public int Field;
             public int Property { get; set; }

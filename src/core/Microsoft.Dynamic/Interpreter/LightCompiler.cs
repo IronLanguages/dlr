@@ -820,6 +820,10 @@ namespace Microsoft.Scripting.Interpreter {
                     case ExpressionType.TypeAs:
                         CompileTypeAsExpression(node);
                         return;
+                    case ExpressionType.ArrayLength:
+                        Compile(node.Operand);
+                        Instructions.EmitArrayLength();
+                        return;
                     default:
                         throw new NotImplementedException(node.NodeType.ToString());
                 }
