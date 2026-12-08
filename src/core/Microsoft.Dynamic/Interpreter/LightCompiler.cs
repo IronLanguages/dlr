@@ -1261,6 +1261,8 @@ namespace Microsoft.Scripting.Interpreter {
                     int handlerLabel = Instructions.MarkRuntimeLabel();
                     int handlerStart = Instructions.Count;
 
+                    // creates the box of a variable captured by a nested lambda, a new one on each execution
+                    Instructions.EmitInitializeLocal(local.Index, parameter.Type);
                     CompileSetVariable(parameter, true);
                     Compile(handler.Body, !hasValue);
 
