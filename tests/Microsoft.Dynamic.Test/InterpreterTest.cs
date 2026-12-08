@@ -1197,6 +1197,33 @@ namespace Microsoft.Dynamic.Test {
             Assert.That(RunAndAbort(lambda, started), Is.EqualTo("caught"));
             Assert.That(log, Is.EqualTo(new[] { "finally" }));
         }
+
+        // Runs in a new application domain, where the instruction factories have not been initialized yet.
+        public sealed class InstructionFactoryInitialization : MarshalByRefObject {
+            public int RunNewObjectArray() {
+                // initializes InstructionFactory<object> first, as InstructionList.EmitGetArrayItem can
+                if (Scripting.Interpreter.InstructionFactory<object>.Factory is null) {
+                    return -1;
+                }
+
+                var lambda = Expression.Lambda<Func<object[]>>(Expression.NewArrayInit(typeof(object), Expression.Constant("a"), Expression.Constant("b")));
+                return Scripting.Generation.CompilerHelpers.LightCompile(lambda)().Length;
+            }
+        }
+
+        [Test]
+        public void InstructionFactoryInitializationTest() {
+            // Mono initializes InstructionFactory while it initializes InstructionFactory<object>,
+            // which must not leave the factory for object missing.
+            var domain = AppDomain.CreateDomain(nameof(InstructionFactoryInitializationTest), null, AppDomain.CurrentDomain.SetupInformation);
+            try {
+                var test = (InstructionFactoryInitialization)domain.CreateInstanceAndUnwrap(
+                    typeof(InstructionFactoryInitialization).Assembly.FullName, typeof(InstructionFactoryInitialization).FullName);
+                Assert.That(test.RunNewObjectArray(), Is.EqualTo(2));
+            } finally {
+                AppDomain.Unload(domain);
+            }
+        }
 #endif
 
         #endregion
