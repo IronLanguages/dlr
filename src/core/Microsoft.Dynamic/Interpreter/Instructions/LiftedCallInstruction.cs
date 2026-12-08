@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 namespace Microsoft.Scripting.Interpreter {
     /// <summary>
     /// Calls the method of a lifted operator, unless some of the operands are null,
@@ -10,9 +12,9 @@ namespace Microsoft.Scripting.Interpreter {
     internal sealed class LiftedCallInstruction : Instruction {
         private readonly CallInstruction _call;
         private readonly int _operandCount;
-        private readonly object _someNullResult, _allNullResult;
+        private readonly object? _someNullResult, _allNullResult;
 
-        internal LiftedCallInstruction(CallInstruction call, int operandCount, object someNullResult, object allNullResult) {
+        internal LiftedCallInstruction(CallInstruction call, int operandCount, object? someNullResult, object? allNullResult) {
             _call = call;
             _operandCount = operandCount;
             _someNullResult = someNullResult;

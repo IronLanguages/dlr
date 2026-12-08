@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
@@ -52,7 +54,7 @@ namespace Microsoft.Scripting.Interpreter {
         /// <param name="lambda">The lambda to bind.</param>
         /// <param name="closureVariables">Variables which are being accessed defined in the outer scope.</param>
         /// <returns>A delegate that can be called to produce a delegate bound to the passed in closure array.</returns>
-        internal static Func<StrongBox<object>[], Delegate> BindLambda(LambdaExpression lambda, Dictionary<ParameterExpression, LocalVariable> closureVariables) {
+        internal static Func<StrongBox<object?>[], Delegate> BindLambda(LambdaExpression lambda, Dictionary<ParameterExpression, LocalVariable> closureVariables) {
             // 1. Create rewriter
             var closure = Expression.Parameter(typeof(StrongBox<object>[]), "closure");
             var visitor = new LightLambdaClosureVisitor(closureVariables, closure);
@@ -61,7 +63,7 @@ namespace Microsoft.Scripting.Interpreter {
             lambda = (LambdaExpression)visitor.Visit(lambda);
 
             // 3. Create a higher-order function which fills in the parameters
-            var result = Expression.Lambda<Func<StrongBox<object>[], Delegate>>(lambda, closure);
+            var result = Expression.Lambda<Func<StrongBox<object?>[], Delegate>>(lambda, closure);
 
             // 4. Compile it
             return result.Compile();
@@ -98,7 +100,7 @@ namespace Microsoft.Scripting.Interpreter {
                 _shadowedVars.Push(new HashSet<ParameterExpression>(new[] { node.Variable }));
             }
             Expression b = Visit(node.Body);
-            Expression f = Visit(node.Filter);
+            Expression? f = Visit(node.Filter);
             if (node.Variable is not null) {
                 _shadowedVars.Pop();
             }
@@ -114,7 +116,7 @@ namespace Microsoft.Scripting.Interpreter {
             var vars = new List<ParameterExpression>();
             var indexes = new int[count];
             for (int i = 0; i < count; i++) {
-                Expression box = GetClosureItem(node.Variables[i], false);
+                Expression? box = GetClosureItem(node.Variables[i], false);
                 if (box is null) {
                     indexes[i] = vars.Count;
                     vars.Add(node.Variables[i]);
@@ -146,7 +148,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         protected override Expression VisitParameter(ParameterExpression node) {
-            Expression closureItem = GetClosureItem(node, true);
+            Expression? closureItem = GetClosureItem(node, true);
             if (closureItem is null) {
                 return node;
             }
@@ -159,7 +161,7 @@ namespace Microsoft.Scripting.Interpreter {
                 node.Left.NodeType == ExpressionType.Parameter) {
 
                 var variable = (ParameterExpression)node.Left;
-                Expression closureItem = GetClosureItem(variable, true);
+                Expression? closureItem = GetClosureItem(variable, true);
                 if (closureItem is not null) {
                     // We need to convert to object to store the value in the box.
                     return Expression.Block(
@@ -173,7 +175,7 @@ namespace Microsoft.Scripting.Interpreter {
             return base.VisitBinary(node);
         }
 
-        private Expression GetClosureItem(ParameterExpression variable, bool unbox) {
+        private Expression? GetClosureItem(ParameterExpression variable, bool unbox) {
             // Skip variables that are shadowed by a nested scope/lambda
             foreach (HashSet<ParameterExpression> hidden in _shadowedVars) {
                 if (hidden.Contains(variable)) {
@@ -181,7 +183,7 @@ namespace Microsoft.Scripting.Interpreter {
                 }
             }
 
-            if (!_closureVars.TryGetValue(variable, out LocalVariable loc)) {
+            if (!_closureVars.TryGetValue(variable, out LocalVariable? loc)) {
                 throw new InvalidOperationException("unbound variable: " + variable.Name);
             }
 
@@ -220,7 +222,7 @@ namespace Microsoft.Scripting.Interpreter {
 
             int IRuntimeVariables.Count => _indexes.Length;
 
-            object IRuntimeVariables.this[int index] {
+            object? IRuntimeVariables.this[int index] {
                 get {
                     index = _indexes[index];
                     return (index >= 0) ? _first[index] : _second[-1 - index];

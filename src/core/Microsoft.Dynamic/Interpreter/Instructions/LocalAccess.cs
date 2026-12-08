@@ -58,7 +58,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            var box = (StrongBox<object?>)frame.Data[_index];
+            var box = (StrongBox<object?>)frame.Data[_index]!; // a boxed local holds its box
             frame.Data[frame.StackIndex++] = box.Value;
             return +1;
         }
@@ -72,7 +72,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            var box = frame.Closure[_index];
+            var box = frame.Closure![_index]; // only lambdas with a closure access it
             frame.Data[frame.StackIndex++] = box.Value;
             return +1;
         }
@@ -86,7 +86,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            var box = frame.Closure[_index];
+            var box = frame.Closure![_index]; // only lambdas with a closure access it
             frame.Data[frame.StackIndex++] = box;
             return +1;
         }
@@ -141,7 +141,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            var box = (StrongBox<object?>)frame.Data[_index];
+            var box = (StrongBox<object?>)frame.Data[_index]!; // a boxed local holds its box
             box.Value = frame.Peek();
             return +1;
         }
@@ -156,7 +156,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 0;
 
         public override int Run(InterpretedFrame frame) {
-            var box = (StrongBox<object?>)frame.Data[_index];
+            var box = (StrongBox<object?>)frame.Data[_index]!; // a boxed local holds its box
             box.Value = frame.Data[--frame.StackIndex];
             return +1;
         }
@@ -171,7 +171,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            var box = frame.Closure[_index];
+            var box = frame.Closure![_index]; // only lambdas with a closure access it
             box.Value = frame.Peek();
             return +1;
         }
@@ -332,7 +332,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int Run(InterpretedFrame frame) {
             var ret = new IStrongBox[_count];
             for (int i = ret.Length - 1; i >= 0; i--) {
-                ret[i] = (IStrongBox)frame.Pop();
+                ret[i] = (IStrongBox)frame.Pop()!; // the boxes of the variables
             }
             frame.Push(RuntimeVariables.Create(ret));
             return +1;

@@ -2,9 +2,12 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 
@@ -38,8 +41,9 @@ namespace Microsoft.Scripting.Interpreter {
             _flags = (closure ? InClosureFlag : 0) | (boxed ? IsBoxedFlag : 0);
         }
 
-        internal Expression LoadFromArray(Expression frameData, Expression closure) {
-            Expression result = Expression.ArrayAccess(InClosure ? closure : frameData, Expression.Constant(Index));
+        internal Expression LoadFromArray(Expression? frameData, Expression closure) {
+            Expression array = InClosure ? closure : frameData ?? throw new ArgumentNullException(nameof(frameData));
+            Expression result = Expression.ArrayAccess(array, Expression.Constant(Index));
             return IsBoxed ? Expression.Convert(result, typeof(StrongBox<object>)) : result;
         }
 
@@ -59,7 +63,7 @@ namespace Microsoft.Scripting.Interpreter {
 
         public ParameterExpression Parameter { get; }
 
-        public override bool Equals(object obj) {
+        public override bool Equals(object? obj) {
             if (obj is LocalDefinition other) {
                 return other.Index == Index && other.Parameter == Parameter;
             }
@@ -98,7 +102,7 @@ namespace Microsoft.Scripting.Interpreter {
             _maxLocalCount = Math.Max(_localCount, _maxLocalCount);
 
             VariableScope newScope;
-            if (_variables.TryGetValue(variable, out VariableScope existing)) {
+            if (_variables.TryGetValue(variable, out VariableScope? existing)) {
                 newScope = new VariableScope(result, start, existing);
                 existing.ChildScopes ??= new List<VariableScope>();
                 existing.ChildScopes.Add(newScope);
@@ -155,11 +159,11 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         public int GetLocalIndex(ParameterExpression var) {
-            return _variables.TryGetValue(var, out VariableScope loc) ? loc.Variable.Index : -1;
+            return _variables.TryGetValue(var, out VariableScope? loc) ? loc.Variable.Index : -1;
         }
 
-        public bool TryGetLocalOrClosure(ParameterExpression var, out LocalVariable local) {
-            if (_variables.TryGetValue(var, out VariableScope scope)) {
+        public bool TryGetLocalOrClosure(ParameterExpression var, [NotNullWhen(true)] out LocalVariable? local) {
+            if (_variables.TryGetValue(var, out VariableScope? scope)) {
                 local = scope.Variable;
                 return true;
             }
@@ -193,7 +197,7 @@ namespace Microsoft.Scripting.Interpreter {
         /// <summary>
         /// Gets the variables which are defined in an outer scope and available within the current scope.
         /// </summary>
-        internal Dictionary<ParameterExpression, LocalVariable> ClosureVariables { get; private set; }
+        internal Dictionary<ParameterExpression, LocalVariable>? ClosureVariables { get; private set; }
 
         internal LocalVariable AddClosureVariable(ParameterExpression variable) {
             ClosureVariables ??= new Dictionary<ParameterExpression, LocalVariable>();
@@ -209,10 +213,10 @@ namespace Microsoft.Scripting.Interpreter {
             public readonly int Start;
             public int Stop = Int32.MaxValue;
             public readonly LocalVariable Variable;
-            public readonly VariableScope Parent;
-            public List<VariableScope> ChildScopes;
+            public readonly VariableScope? Parent;
+            public List<VariableScope>? ChildScopes;
 
-            public VariableScope(LocalVariable variable, int start, VariableScope parent) {
+            public VariableScope(LocalVariable variable, int start, VariableScope? parent) {
                 Variable = variable;
                 Start = start;
                 Parent = parent;

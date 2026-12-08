@@ -16,7 +16,7 @@ using System.Threading.Tasks;
 using Microsoft.Scripting.Utils;
 
 namespace Microsoft.Scripting.Interpreter {
-    using LoopFunc = Func<object?[], StrongBox<object?>[], InterpretedFrame, int>;
+    using LoopFunc = Func<object?[], StrongBox<object?>[]?, InterpretedFrame, int>;
 
     internal abstract class OffsetInstruction : Instruction {
         internal const int Unknown = Int32.MinValue;
@@ -59,7 +59,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int Run(InterpretedFrame frame) {
             Debug.Assert(_offset != Unknown);
 
-            if (!(bool)frame.Pop()) {
+            if (!(bool)frame.Pop()!) { // the condition is a bool
                 return _offset;
             }
 
@@ -77,7 +77,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int Run(InterpretedFrame frame) {
             Debug.Assert(_offset != Unknown);
 
-            if ((bool)frame.Pop()) {
+            if ((bool)frame.Pop()!) { // the condition is a bool
                 return _offset;
             }
 
@@ -376,7 +376,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int Run(InterpretedFrame frame) {
             // TODO: ThreadAbortException ?
 
-            var exception = (Exception)frame.Pop();
+            var exception = (Exception)frame.Pop()!; // the exception caught by the fault handler
             return frame.Interpreter.GotoHandler(frame, exception, out _);
         }
     }
@@ -399,7 +399,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ConsumedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            var ex = (Exception)frame.Pop();
+            var ex = (Exception)frame.Pop()!; // null throws NullReferenceException
             if (_rethrow) {
                 return frame.Interpreter.GotoHandler(frame, ex, out _);
             }
@@ -419,7 +419,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 0;
 
         public override int Run(InterpretedFrame frame) {
-            return _cases.TryGetValue((int)frame.Pop(), out int target) ? target : 1;
+            return _cases.TryGetValue((int)frame.Pop()!, out int target) ? target : 1; // the switch value is an int
         }
     }
 
