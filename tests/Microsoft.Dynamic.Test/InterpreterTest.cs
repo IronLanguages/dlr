@@ -49,6 +49,33 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
+        [Test]
+        public void RethrowTest() {
+            var ex = Expression.Variable(typeof(Exception), "ex");
+            var replacement = Expression.Constant(new Exception("replacement"));
+            Expression Throw(string message) => Expression.Throw(Expression.Constant(new Exception(message)), typeof(string));
+            // a handler without a variable which ends with a rethrow is compiled like a fault block
+            Expression RethrowEarly() => Expression.TryCatch(Throw("inner"), Expression.Catch(typeof(Exception), Expression.Block(
+                Expression.IfThen(Expression.Constant(true), Expression.Rethrow()),
+                Expression.Rethrow(typeof(string))
+            )));
+
+            foreach (Expression body in new Expression[] {
+                // the handler assigns another exception to its variable
+                Expression.TryCatch(Throw("caught"), Expression.Catch(ex, Expression.Block(
+                    Expression.Assign(ex, replacement),
+                    Expression.Rethrow(typeof(string))
+                ))),
+                RethrowEarly(),
+                // within another handler
+                Expression.TryCatch(Throw("outer"), Expression.Catch(ex, RethrowEarly())),
+            }) {
+                // the message of the rethrown exception
+                var lambda = Expression.Lambda(Expression.TryCatch(body, Expression.Catch(ex, Expression.Property(ex, nameof(Exception.Message)))));
+                AssertInterpretedMatchesCompiled(lambda, [[]]);
+            }
+        }
+
         public class Counter {
             public int Field;
             public int Property { get; set; }

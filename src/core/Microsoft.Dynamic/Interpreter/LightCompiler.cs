@@ -1225,7 +1225,16 @@ namespace Microsoft.Scripting.Interpreter {
                             int handlerLabel = Instructions.MarkRuntimeLabel();
                             int handlerStart = Instructions.Count;
 
+                            // the body can rethrow before its end:
+                            var faultException = Expression.Parameter(typeof(Exception));
+                            var faultLocal = _locals.DefineLocal(faultException, handlerStart);
+                            CompileSetVariable(faultException, false);
+                            _exceptionForRethrowStack.Push(faultException);
+
                             CompileAsVoidRemoveRethrow(handler.Body);
+
+                            _exceptionForRethrowStack.Pop();
+                            _locals.UndefineLocal(faultLocal, Instructions.Count);
                             Instructions.EmitLeaveFault(hasValue);
                             Instructions.MarkLabel(end);
 
@@ -1248,7 +1257,11 @@ namespace Microsoft.Scripting.Interpreter {
                     var parameter = handler.Variable ?? Expression.Parameter(handler.Test);
 
                     var local = _locals.DefineLocal(parameter, Instructions.Count);
-                    _exceptionForRethrowStack.Push(parameter);
+
+                    // rethrow throws the caught exception even if the handler assigns another one to its variable
+                    var caught = Expression.Parameter(handler.Test);
+                    var caughtLocal = _locals.DefineLocal(caught, Instructions.Count);
+                    _exceptionForRethrowStack.Push(caught);
 
                     // add a stack balancing nop instruction (exception handling pushes the current exception):
                     if (hasValue) {
@@ -1262,6 +1275,8 @@ namespace Microsoft.Scripting.Interpreter {
                     int handlerStart = Instructions.Count;
 
                     CompileSetVariable(parameter, true);
+                    CompileGetVariable(parameter);
+                    CompileSetVariable(caught, true);
                     Compile(handler.Body, !hasValue);
 
                     _exceptionForRethrowStack.Pop();
@@ -1273,6 +1288,7 @@ namespace Microsoft.Scripting.Interpreter {
 
                     PopLabelBlock(LabelScopeKind.Catch);
                 
+                    _locals.UndefineLocal(caughtLocal, Instructions.Count);
                     _locals.UndefineLocal(local, Instructions.Count);
                 }
             }
