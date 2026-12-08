@@ -1352,6 +1352,10 @@ namespace Microsoft.Scripting.Interpreter {
                 return;
             }
 
+            if (!method.IsStatic && method.DeclaringType?.IsValueType == false) {
+                Instructions.Emit(new RequireInstanceInstruction(parameters.Length));
+            }
+
             Instructions.Emit(instruction);
         }
 
@@ -1404,6 +1408,18 @@ namespace Microsoft.Scripting.Interpreter {
                 var method = pi.GetGetMethod(true);
                 if (node.Expression is not null) {
                     Compile(node.Expression);
+
+                    // a null T? is a null reference, which can't be used to invoke members of Nullable<T>
+                    if (TypeUtils.IsNullableType(node.Expression.Type)) {
+                        if (pi.Name == "HasValue") {
+                            Instructions.EmitLoad(null);
+                            Instructions.EmitNotEqual(typeof(object));
+                        } else {
+                            Debug.Assert(pi.Name == "Value");
+                            Instructions.EmitRequireNullableValue();
+                        }
+                        return;
+                    }
                 }
                 EmitCall(method);
                 return;

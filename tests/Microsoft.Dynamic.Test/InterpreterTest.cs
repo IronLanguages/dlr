@@ -382,6 +382,65 @@ namespace Microsoft.Dynamic.Test {
             Assert.That(interpretedList, Is.EqualTo(compiledList));
         }
 
+        public class Receiver {
+            public int Field;
+            public int Property { get; set; }
+            public int this[int index] { get => index; set { } }
+            public void Nothing() { }
+            public int One() => 1;
+            public int Last(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j, int k, int l, int m, int n, int o, int p, int q) => q;
+        }
+
+        [Test]
+        public void NullReceiverTest() {
+            var receiver = Expression.Parameter(typeof(Receiver), "receiver");
+            var value = Expression.Constant(1);
+
+            foreach (Expression body in new Expression[] {
+                Expression.Field(receiver, nameof(Receiver.Field)),
+                Expression.Assign(Expression.Field(receiver, nameof(Receiver.Field)), value),
+                Expression.Property(receiver, nameof(Receiver.Property)),
+                Expression.Assign(Expression.Property(receiver, nameof(Receiver.Property)), value),
+                Expression.Property(receiver, "Item", value),
+                Expression.Assign(Expression.Property(receiver, "Item", value), value),
+                // methods which don't access the instance
+                Expression.Call(receiver, nameof(Receiver.Nothing), null),
+                Expression.Call(receiver, nameof(Receiver.One), null),
+                // too many arguments for a delegate, so invoked through reflection
+                Expression.Call(receiver, typeof(Receiver).GetMethod(nameof(Receiver.Last)), Enumerable.Repeat(value, 17)),
+            }) {
+                AssertInterpretedMatchesCompiled(Expression.Lambda(body, receiver), [[null], [new Receiver()]]);
+            }
+        }
+
+        [Test]
+        public void NullReceiverArgumentEvaluationTest() {
+            // the arguments are evaluated before the null instance is detected
+            var list = Expression.Parameter(typeof(List<int>), "list");
+            var log = Expression.Parameter(typeof(int[]), "log");
+            var lambda = Expression.Lambda<Action<List<int>, int[]>>(
+                Expression.Call(list, nameof(List<int>.Add), null, Expression.Assign(Expression.ArrayAccess(log, Expression.Constant(0)), Expression.Constant(1))),
+                list, log
+            );
+
+            var evaluated = new int[1];
+            var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda, int.MaxValue);
+            Assert.Throws<NullReferenceException>(() => interpreted(null, evaluated));
+            Assert.That(evaluated[0], Is.EqualTo(1));
+        }
+
+        [TestCase(typeof(int), 42)]
+        [TestCase(typeof(bool), false)]
+        [TestCase(typeof(DayOfWeek), DayOfWeek.Friday)]
+        public void NullableMemberTest(Type type, object value) {
+            var x = Expression.Parameter(typeof(Nullable<>).MakeGenericType(type), "x");
+
+            foreach (string member in new[] { "HasValue", "Value" }) {
+                var body = Expression.Convert(Expression.Property(x, member), typeof(object));
+                AssertInterpretedMatchesCompiled(Expression.Lambda(body, x), [[null], [value]]);
+            }
+        }
+
         private static readonly Type[] PrimitiveTypes = {
             typeof(bool), typeof(char), typeof(sbyte), typeof(byte), typeof(short), typeof(ushort),
             typeof(int), typeof(uint), typeof(long), typeof(ulong), typeof(float), typeof(double),

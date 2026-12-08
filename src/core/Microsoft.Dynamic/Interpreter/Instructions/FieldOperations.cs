@@ -4,6 +4,7 @@
 
 #nullable enable
 
+using System;
 using System.Diagnostics;
 using System.Reflection;
 
@@ -38,7 +39,8 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            frame.Push(_field.GetValue(frame.Pop()));
+            object self = frame.Pop() ?? throw new NullReferenceException();
+            frame.Push(_field.GetValue(self));
             return +1;
         }
     }
@@ -56,7 +58,7 @@ namespace Microsoft.Scripting.Interpreter {
 
         public override int Run(InterpretedFrame frame) {
             object? value = frame.Pop();
-            object? self = frame.Pop();
+            object self = frame.Pop() ?? throw new NullReferenceException();
             _field.SetValue(self, value);
             return +1;
         }
