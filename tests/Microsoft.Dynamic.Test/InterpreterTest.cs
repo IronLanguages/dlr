@@ -86,6 +86,26 @@ namespace Microsoft.Dynamic.Test {
                 ), x), 5);
         }
 
+        [Test]
+        public void CapturedShadowedVariableTest() {
+            // a variable captured by a nested lambda after an inner block has declared it again
+            var x = Expression.Variable(typeof(int), "x");
+            var y = Expression.Variable(typeof(int), "y");
+            var getX = Expression.Lambda<Func<int>>(x);
+            Expression Shadow() => Expression.Block(new[] { x }, Expression.Assign(x, Expression.Constant(2)));
+
+            foreach (Expression[] body in new[] {
+                new Expression[] { Shadow(), Expression.Assign(x, Expression.Constant(5)), Expression.Invoke(getX) },
+                // accesses right after the inner blocks
+                new Expression[] { Shadow(), Expression.Assign(y, x), Shadow(), Expression.Add(Expression.Invoke(getX), y) },
+                new Expression[] { Shadow(), Expression.Assign(y, x), Expression.Add(Expression.Invoke(getX), y) },
+                new Expression[] { Shadow(), Shadow(), Expression.PreIncrementAssign(x), Expression.Invoke(getX) },
+            }) {
+                var block = Expression.Block(new[] { x, y }, new Expression[] { Expression.Assign(x, Expression.Constant(1)) }.Concat(body));
+                AssertInterpretedMatchesCompiled(Expression.Lambda(block), [[]]);
+            }
+        }
+
         public struct Point {
             public int Field;
             public int Property { get; set; }
