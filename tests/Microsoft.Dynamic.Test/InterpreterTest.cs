@@ -306,9 +306,9 @@ namespace Microsoft.Dynamic.Test {
 
         [Test]
         public void ConvertTest() {
-            Type[] types = { typeof(int), typeof(long), typeof(byte), typeof(int?), typeof(long?), typeof(DayOfWeek), typeof(DayOfWeek?),
+            Type[] types = { typeof(int), typeof(long), typeof(byte), typeof(double), typeof(bool), typeof(int?), typeof(long?), typeof(bool?), typeof(DayOfWeek), typeof(DayOfWeek?),
                              typeof(TestEnum), typeof(object), typeof(string), typeof(IComparable), typeof(IDisposable), typeof(ValueType), typeof(Enum) };
-            object[] samples = { null, 0, 1, -1, 300, int.MaxValue, 1L, long.MinValue, (byte)200, DayOfWeek.Friday, TestEnum.B, "s", new object() };
+            object[] samples = { null, 0, 1, -1, 300, int.MaxValue, 1L, long.MinValue, (byte)200, 2.5, true, false, DayOfWeek.Friday, TestEnum.B, "s", new object() };
 
             foreach (Type from in types) {
                 foreach (Type to in types) {
@@ -563,6 +563,33 @@ namespace Microsoft.Dynamic.Test {
             AssertCoalesce<int?, object, object>(null, "a");
             AssertCoalesce<bool?, bool, bool>(false, true);
             AssertCoalesce<DayOfWeek?, DayOfWeek, DayOfWeek>(DayOfWeek.Monday, DayOfWeek.Friday);
+        }
+
+        private static void AssertCoalesce<TLeft, TRight, TResult>(TLeft left, TRight right, TResult expected) {
+            var x = Expression.Parameter(typeof(TLeft), "x");
+            var y = Expression.Parameter(typeof(TRight), "y");
+            var lambda = Expression.Lambda<Func<TLeft, TRight, TResult>>(Expression.Coalesce(x, y), x, y);
+
+            Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(left, right), Is.EqualTo(expected));
+#if NET
+            // .NET Framework cannot compile conversions to decimal in coalescing
+            Assert.That(lambda.Compile()(left, right), Is.EqualTo(expected));
+#endif
+        }
+
+        [Test]
+        public void DecimalCoalesceTest() {
+            AssertCoalesce<int?, decimal, decimal>(1, 2m, 1m);
+            AssertCoalesce<int?, decimal, decimal>(null, 2m, 2m);
+            AssertCoalesce<int?, decimal?, decimal?>(1, 2m, 1m);
+            AssertCoalesce<decimal?, int, decimal>(3m, 2, 3m);
+            AssertCoalesce<decimal?, int, decimal>(null, 2, 2m);
+            AssertCoalesce<decimal?, int?, decimal?>(null, 2, 2m);
+            AssertCoalesce<decimal?, int?, decimal?>(null, null, null);
+            AssertCoalesce<decimal?, long, decimal>(null, long.MinValue, long.MinValue);
+            AssertCoalesce<decimal?, ulong, decimal>(null, ulong.MaxValue, ulong.MaxValue);
+            AssertCoalesce<decimal?, char, decimal>(null, 'A', 65m);
+            AssertCoalesce<DayOfWeek?, decimal, decimal>(DayOfWeek.Friday, 2m, 5m);
         }
 
         [Test]

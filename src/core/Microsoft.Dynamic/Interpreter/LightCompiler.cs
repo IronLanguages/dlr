@@ -685,7 +685,7 @@ namespace Microsoft.Scripting.Interpreter {
             bool nullableFrom = from != typeFrom;
             bool nullableTo = to != typeTo;
 
-            if (TypeUtils.IsNumeric(from.GetTypeCode()) && TypeUtils.IsNumeric(to.GetTypeCode())) {
+            if (IsNumericOrBool(from) && (IsNumericOrBool(to) || to == typeof(decimal))) {
                 if (!nullableFrom) {
                     CompileNumericConvert(from, to, isChecked);
                 } else if (!nullableTo) {
@@ -719,7 +719,9 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
-        // Converts between primitive numeric types and enums.
+        private static bool IsNumericOrBool(Type type) => TypeUtils.IsNumeric(type.GetTypeCode()) || type == typeof(bool);
+
+        // Converts between primitive numeric types, bool and enums, and from them to decimal.
         private void CompileNumericConvert(Type from, Type to, bool isChecked) {
             if (from == to) {
                 return;
