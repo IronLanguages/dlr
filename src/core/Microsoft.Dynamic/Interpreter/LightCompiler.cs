@@ -526,7 +526,11 @@ namespace Microsoft.Scripting.Interpreter {
             if (node.Method is not null) {
                 Compile(node.Left);
                 Compile(node.Right);
-                EmitCall(node.Method);
+                if (node.IsLifted) {
+                    EmitLiftedBinaryCall(node, node.Method);
+                } else {
+                    EmitCall(node.Method);
+                }
             } else {
                 switch (node.NodeType) {
                     case ExpressionType.ArrayIndex:
@@ -692,7 +696,7 @@ namespace Microsoft.Scripting.Interpreter {
             bool nullableFrom = from != typeFrom;
             bool nullableTo = to != typeTo;
 
-            if (TypeUtils.IsNumeric(from.GetTypeCode()) && TypeUtils.IsNumeric(to.GetTypeCode())) {
+            if (IsNumericOrBool(from) && (IsNumericOrBool(to) || to == typeof(decimal))) {
                 if (!nullableFrom) {
                     CompileNumericConvert(from, to, isChecked);
                 } else if (!nullableTo) {
@@ -726,7 +730,9 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
-        // Converts between primitive numeric types and enums.
+        private static bool IsNumericOrBool(Type type) => TypeUtils.IsNumeric(type.GetTypeCode()) || type == typeof(bool);
+
+        // Converts between primitive numeric types, bool and enums, and from them to decimal.
         private void CompileNumericConvert(Type from, Type to, bool isChecked) {
             if (from == to) {
                 return;
@@ -776,7 +782,12 @@ namespace Microsoft.Scripting.Interpreter {
             
             if (node.Method is not null) {
                 Compile(node.Operand);
-                EmitCall(node.Method);
+                if (IsLiftedUnaryCall(node, node.Method)) {
+                    // the result of a lifted operator on null is null
+                    EmitLiftedCall(node.Method, 1, null, null);
+                } else {
+                    EmitCall(node.Method);
+                }
             } else {
                 switch (node.NodeType) {
                     case ExpressionType.Not:
@@ -909,15 +920,13 @@ namespace Microsoft.Scripting.Interpreter {
         private void CompileSwitchExpression(Expression expr) {
             var node = (SwitchExpression)expr;
 
-            // Currently only supports int test values, with no method
-            if (node.SwitchValue.Type != typeof(int) || node.Comparison is not null) {
-                throw new NotImplementedException();
+            // only int constants can be dispatched through a table
+            if (node.SwitchValue.Type != typeof(int) || node.Comparison is not null ||
+                !node.Cases.All(static c => c.TestValues.All(static t => t is ConstantExpression))) {
+                CompileSequentialSwitchExpression(node);
+                return;
             }
 
-            // Test values must be constant
-            if (!node.Cases.All(static c => c.TestValues.All(static t => t is ConstantExpression))) {
-                throw new NotImplementedException();
-            }
             LabelInfo end = DefineLabel(null);
             bool hasValue = node.Type != typeof(void);
 
@@ -927,7 +936,7 @@ namespace Microsoft.Scripting.Interpreter {
             Instructions.EmitSwitch(caseDict);
 
             if (node.DefaultBody is not null) {
-                Compile(node.DefaultBody);
+                Compile(node.DefaultBody, !hasValue);
             } else {
                 Debug.Assert(!hasValue);
             }
@@ -938,10 +947,13 @@ namespace Microsoft.Scripting.Interpreter {
 
                 int caseOffset = Instructions.Count - switchIndex;
                 foreach (ConstantExpression testValue in switchCase.TestValues) {
-                    caseDict[(int)testValue.Value!] = caseOffset; // the test values have the type of the switch value, int
+                    int value = (int)testValue.Value!; // the test values have the type of the switch value, int
+
+                    // the first of the cases with the same test value wins
+                    caseDict.TryAdd(value, caseOffset);
                 }
 
-                Compile(switchCase.Body);
+                Compile(switchCase.Body, !hasValue);
 
                 if (i < node.Cases.Count - 1) {
                     Instructions.EmitBranch(end.GetLabel(this), false, hasValue);
@@ -949,6 +961,46 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             Instructions.MarkLabel(end.GetLabel(this));
+        }
+
+        // Compares the switch value with the test values one after another until one of them matches.
+        private void CompileSequentialSwitchExpression(SwitchExpression node) {
+            LabelInfo end = DefineLabel(null);
+            bool hasValue = node.Type != typeof(void);
+
+            var value = Expression.Parameter(node.SwitchValue.Type, "switchValue");
+            Compile(node.SwitchValue);
+            LocalDefinition local = _locals.DefineLocal(value, Instructions.Count);
+            Instructions.EmitStoreLocal(local.Index);
+
+            var caseLabels = new BranchLabel[node.Cases.Count];
+            for (int i = 0; i < node.Cases.Count; i++) {
+                caseLabels[i] = Instructions.MakeLabel();
+                foreach (Expression testValue in node.Cases[i].TestValues) {
+                    // this is how the compiler tests the values too, including with a comparison method lifted over nullable values
+                    Compile(Expression.Equal(value, testValue, false, node.Comparison));
+                    Instructions.EmitBranchTrue(caseLabels[i]);
+                }
+            }
+
+            if (node.DefaultBody is not null) {
+                Compile(node.DefaultBody, !hasValue);
+            } else {
+                Debug.Assert(!hasValue);
+            }
+            Instructions.EmitBranch(end.GetLabel(this), false, hasValue);
+
+            for (int i = 0; i < node.Cases.Count; i++) {
+                Instructions.MarkLabel(caseLabels[i]);
+                Compile(node.Cases[i].Body, !hasValue);
+
+                if (i < node.Cases.Count - 1) {
+                    Instructions.EmitBranch(end.GetLabel(this), false, hasValue);
+                }
+            }
+
+            Instructions.MarkLabel(end.GetLabel(this));
+            _locals.UndefineLocal(local, Instructions.Count);
         }
 
         private void CompileLabelExpression(Expression expr) {
@@ -1340,6 +1392,45 @@ namespace Microsoft.Scripting.Interpreter {
             EmitCall(node.Method, parameters);
         }
 
+        private static bool IsLiftedUnaryCall(UnaryExpression node, MethodInfo method) {
+            // UnaryExpression.IsLifted doesn't strip the by-ref of the parameter,
+            // so an operator taking an `in T?` parameter is reported as lifted
+            Type parameterType = method.GetParameters()[0].ParameterType;
+            if (parameterType.IsByRef) {
+                parameterType = parameterType.GetElementType()!; // by-ref types have an element type
+            }
+            return node.IsLifted && !TypeUtils.AreEquivalent(parameterType, node.Operand.Type);
+        }
+
+        private void EmitLiftedBinaryCall(BinaryExpression node, MethodInfo method) {
+            object? oneNull = null, bothNull = null;
+            if (!node.IsLiftedToNull) {
+                switch (node.NodeType) {
+                    case ExpressionType.Equal:
+                        oneNull = false;
+                        bothNull = true;
+                        break;
+                    case ExpressionType.NotEqual:
+                        oneNull = true;
+                        bothNull = false;
+                        break;
+                    case ExpressionType.LessThan:
+                    case ExpressionType.LessThanOrEqual:
+                    case ExpressionType.GreaterThan:
+                    case ExpressionType.GreaterThanOrEqual:
+                        oneNull = false;
+                        bothNull = false;
+                        break;
+                }
+            }
+
+            EmitLiftedCall(method, 2, oneNull, bothNull);
+        }
+
+        private void EmitLiftedCall(MethodInfo method, int operandCount, object? oneNull, object? allNull) {
+            Instructions.Emit(new LiftedCallInstruction(CallInstruction.Create(method, method.GetParameters()), operandCount, oneNull, allNull));
+        }
+
         public void EmitCall(MethodInfo method) {
             EmitCall(method, method.GetParameters());
         }
@@ -1497,20 +1588,34 @@ namespace Microsoft.Scripting.Interpreter {
         private void CompileCoalesceBinaryExpression(Expression expr) {
             var node = (BinaryExpression)expr;
 
-            if (TypeUtils.IsNullableType(node.Left.Type)) {
-                throw new NotImplementedException();
-            }
-
             if (node.Conversion is not null) {
                 throw new NotImplementedException();
             }
 
             var leftNotNull = Instructions.MakeLabel();
+            var end = Instructions.MakeLabel();
             Compile(node.Left);
             Instructions.EmitCoalescingBranch(leftNotNull);
             Instructions.EmitPop();
             Compile(node.Right);
+            // the value of the right operand may need a conversion too, e.g. long? ?? int or long? ?? int?
+            if (node.Right.Type.IsValueType && !TypeUtils.AreEquivalent(node.Right.Type, node.Type)) {
+                if (TypeUtils.IsNullableType(node.Right.Type)) {
+                    // a null right operand stays null
+                    var rightNotNull = Instructions.MakeLabel();
+                    Instructions.EmitCoalescingBranch(rightNotNull);
+                    Instructions.EmitBranch(end, true, true);
+                    Instructions.MarkLabel(rightNotNull);
+                }
+                CompileConvertToType(TypeUtils.GetNonNullableType(node.Right.Type), TypeUtils.GetNonNullableType(node.Type), true);
+            }
+            Instructions.EmitBranch(end, true, true);
             Instructions.MarkLabel(leftNotNull);
+            // the value of a nullable operand may need a conversion, e.g. int? ?? long
+            if (TypeUtils.IsNullableType(node.Left.Type)) {
+                CompileConvertToType(TypeUtils.GetNonNullableType(node.Left.Type), TypeUtils.GetNonNullableType(node.Type), false);
+            }
+            Instructions.MarkLabel(end);
         }
 
         private void CompileInvocationExpression(Expression expr) {

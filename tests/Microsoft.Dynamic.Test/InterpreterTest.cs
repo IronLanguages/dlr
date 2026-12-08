@@ -239,6 +239,60 @@ namespace Microsoft.Dynamic.Test {
             Scripting.Generation.CompilerHelpers.LightCompile(lambda).DynamicInvoke();
         }
 
+        private static void AssertSameAsCompiled(LambdaExpression lambda, params object[] args) {
+            object expected = lambda.Compile().DynamicInvoke(args);
+
+            Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda).DynamicInvoke(args), Is.EqualTo(expected), $"{lambda} with ({string.Join(", ", args)})");
+        }
+
+        [Test]
+        public void LiftedUserDefinedOperatorTest() {
+            var x = Expression.Parameter(typeof(decimal?), "x");
+            var y = Expression.Parameter(typeof(decimal?), "y");
+            object[] values = { null, 1m, 2m };
+
+            foreach (object a in values) {
+                foreach (Func<Expression, Expression> unary in new Func<Expression, Expression>[] {
+                    Expression.Negate, Expression.UnaryPlus, Expression.Increment, Expression.Decrement
+                }) {
+                    AssertSameAsCompiled(Expression.Lambda(unary(x), x), a);
+                }
+
+                foreach (object b in values) {
+                    foreach (ExpressionType type in new[] {
+                        ExpressionType.Add, ExpressionType.Subtract, ExpressionType.Multiply, ExpressionType.Divide, ExpressionType.Modulo,
+                        ExpressionType.Equal, ExpressionType.NotEqual, ExpressionType.LessThan, ExpressionType.LessThanOrEqual,
+                        ExpressionType.GreaterThan, ExpressionType.GreaterThanOrEqual
+                    }) {
+                        AssertSameAsCompiled(Expression.Lambda(Expression.MakeBinary(type, x, y), x, y), a, b);
+                    }
+
+                    foreach (ExpressionType type in new[] { ExpressionType.Equal, ExpressionType.NotEqual, ExpressionType.LessThan }) {
+                        AssertSameAsCompiled(Expression.Lambda(Expression.MakeBinary(type, x, y, liftToNull: true, method: null), x, y), a, b);
+                    }
+                }
+            }
+        }
+
+        private static decimal NegateIn(in decimal? x) => x is null ? 42m : -x.Value;
+
+        private static decimal? NegateInNullable(in decimal? x) => x is null ? 42m : -x.Value;
+
+        [Test]
+        public void UnaryOperatorWithNullableInParameterTest() {
+            // the parameter is decimal?, so the operator isn't lifted even though IsLifted says so
+            // (not compared with Expression.Compile, which throws on these trees on .NET)
+            var x = Expression.Parameter(typeof(decimal?), "x");
+            foreach (string name in new[] { nameof(NegateIn), nameof(NegateInNullable) }) {
+                var node = Expression.Negate(x, typeof(InterpreterTest).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static));
+                Assert.That(node.IsLifted, Is.True);
+
+                var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(Expression.Lambda<Func<decimal?, object>>(Expression.Convert(node, typeof(object)), x));
+                Assert.That(interpreted(null), Is.EqualTo(42m), name);
+                Assert.That(interpreted(1m), Is.EqualTo(-1m), name);
+            }
+        }
+
         public struct MutableStruct {
             public int Field;
             public int Property { get; set; }
@@ -290,6 +344,91 @@ namespace Microsoft.Dynamic.Test {
             Assert.That(((MutableStruct)interpretedBox).Field, Is.EqualTo(((MutableStruct)compiledBox).Field));
         }
 
+        private static void AssertSwitch<T>(Func<Expression, SwitchExpression> makeSwitch, params T[] values) {
+            var x = Expression.Parameter(typeof(T), "x");
+            var lambda = Expression.Lambda<Func<T, string>>(makeSwitch(x), x);
+            var compiled = lambda.Compile();
+            var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda);
+
+            foreach (T value in values) {
+                Assert.That(interpreted(value), Is.EqualTo(compiled(value)), $"{typeof(T)}: {value}");
+            }
+        }
+
+        private static SwitchExpression MakeSwitch(Expression value, params object[] testValues) =>
+            Expression.Switch(value, Expression.Constant("default"), testValues.Select(
+                (test, i) => Expression.SwitchCase(Expression.Constant("case " + i), Expression.Constant(test, value.Type))
+            ).ToArray());
+
+        [Test]
+        public void SwitchTest() {
+            AssertSwitch(x => MakeSwitch(x, 1, 2, 1), 0, 1, 2);
+            AssertSwitch(x => MakeSwitch(x, 1L, 2L), 0L, 1L, 2L);
+            AssertSwitch(x => MakeSwitch(x, 'a', 'b'), 'a', 'b', 'c');
+            AssertSwitch(x => MakeSwitch(x, DayOfWeek.Monday, DayOfWeek.Friday), DayOfWeek.Sunday, DayOfWeek.Friday);
+            AssertSwitch(x => MakeSwitch(x, "a", null, "b"), "a", "b", "c", null);
+            AssertSwitch(x => MakeSwitch(x, 1, null), new int?[] { 1, 2, null });
+        }
+
+        [Test]
+        public void SwitchComparisonMethodTest() {
+            var method = typeof(InterpreterTest).GetMethod(nameof(EqualsIgnoreCase));
+
+            AssertSwitch(x => Expression.Switch(x, Expression.Constant("default"), method,
+                Expression.SwitchCase(Expression.Constant("a"), Expression.Constant("a"), Expression.Constant("b"))
+            ), "A", "b", "c");
+        }
+
+        public static bool EqualsIgnoreCase(string x, string y) => string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+
+        [Test]
+        public void SwitchEvaluationOrderTest() {
+            // test values are evaluated in order, up to the first match
+            var x = Expression.Parameter(typeof(int), "x");
+            var log = Expression.Parameter(typeof(List<int>), "log");
+            Expression Logged(int value) => Expression.Block(
+                Expression.Call(log, typeof(List<int>).GetMethod(nameof(List<int>.Add)), Expression.Constant(value)),
+                Expression.Constant(value));
+            var lambda = Expression.Lambda<Action<int, List<int>>>(
+                Expression.Switch(typeof(void), x, null, null,
+                    Expression.SwitchCase(Expression.Constant("not a value"), Logged(1), Logged(2)),
+                    Expression.SwitchCase(Expression.Empty(), Logged(3))
+                ), x, log);
+
+            for (int value = 0; value <= 3; value++) {
+                var expected = new List<int>();
+                var actual = new List<int>();
+                lambda.Compile()(value, expected);
+                Scripting.Generation.CompilerHelpers.LightCompile(lambda)(value, actual);
+                Assert.That(actual, Is.EqualTo(expected));
+            }
+        }
+
+        [Test]
+        public void SwitchInLoopTest() {
+            var i = Expression.Variable(typeof(long), "i");
+            var sum = Expression.Variable(typeof(long), "sum");
+            var done = Expression.Label("done");
+            var lambda = Expression.Lambda<Func<long>>(
+                Expression.Block(new[] { i, sum },
+                    Expression.Loop(
+                        Expression.Block(
+                            Expression.Assign(i, Expression.Add(i, Expression.Constant(1L))),
+                            Expression.Switch(typeof(void), i,
+                                Expression.Assign(sum, Expression.Add(sum, i)),
+                                null,
+                                Expression.SwitchCase(Expression.Goto(done), Expression.Constant(100L)),
+                                Expression.SwitchCase(Expression.Empty(), Expression.Constant(2L))
+                            )
+                        ), done),
+                    sum
+                ));
+
+            foreach (int threshold in new[] { 0, int.MaxValue }) {
+                Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda, threshold)(), Is.EqualTo(lambda.Compile()()));
+            }
+        }
+
         [Test]
         public void UnboxingKeepsTheBoxTest() {
             // IronPython relies on this, e.g. to advance an enumerator which is a value type
@@ -306,9 +445,9 @@ namespace Microsoft.Dynamic.Test {
 
         [Test]
         public void ConvertTest() {
-            Type[] types = { typeof(int), typeof(long), typeof(byte), typeof(int?), typeof(long?), typeof(DayOfWeek), typeof(DayOfWeek?),
+            Type[] types = { typeof(int), typeof(long), typeof(byte), typeof(double), typeof(bool), typeof(int?), typeof(long?), typeof(bool?), typeof(DayOfWeek), typeof(DayOfWeek?),
                              typeof(TestEnum), typeof(object), typeof(string), typeof(IComparable), typeof(IDisposable), typeof(ValueType), typeof(Enum) };
-            object[] samples = { null, 0, 1, -1, 300, int.MaxValue, 1L, long.MinValue, (byte)200, DayOfWeek.Friday, TestEnum.B, "s", new object() };
+            object[] samples = { null, 0, 1, -1, 300, int.MaxValue, 1L, long.MinValue, (byte)200, 2.5, true, false, DayOfWeek.Friday, TestEnum.B, "s", new object() };
 
             foreach (Type from in types) {
                 foreach (Type to in types) {
@@ -532,6 +671,85 @@ namespace Microsoft.Dynamic.Test {
                 tested++;
             }
             Assert.That(tested, Is.GreaterThan(0));
+        }
+
+        private static void AssertCoalesce<TLeft, TRight, TResult>(TLeft left, TRight right) {
+            var x = Expression.Parameter(typeof(TLeft), "x");
+            var y = Expression.Parameter(typeof(TRight), "y");
+            var lambda = Expression.Lambda<Func<TLeft, TRight, TResult>>(Expression.Coalesce(x, y), x, y);
+
+            Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(left, right), Is.EqualTo(lambda.Compile()(left, right)));
+        }
+
+        [Test]
+        public void NullableCoalesceTest() {
+            AssertCoalesce<int?, int, int>(1, 2);
+            AssertCoalesce<int?, int, int>(null, 2);
+            AssertCoalesce<int?, int?, int?>(1, null);
+            AssertCoalesce<int?, int?, int?>(null, null);
+            AssertCoalesce<int?, long, long>(1, 2);
+            AssertCoalesce<int?, long, long>(null, 2);
+            AssertCoalesce<int?, long?, long?>(1, 2);
+            AssertCoalesce<int?, long?, long?>(null, 2);
+            AssertCoalesce<long?, int, long>(1, 2);
+            AssertCoalesce<long?, int, long>(null, 2);
+            AssertCoalesce<long?, int?, long?>(1, 2);
+            AssertCoalesce<long?, int?, long?>(null, 2);
+            AssertCoalesce<long?, int?, long?>(null, null);
+            AssertCoalesce<double?, int, double>(null, 2);
+            AssertCoalesce<int?, double, double>(1, 2.5);
+            AssertCoalesce<int?, object, object>(1, "a");
+            AssertCoalesce<int?, object, object>(null, "a");
+            AssertCoalesce<bool?, bool, bool>(false, true);
+            AssertCoalesce<DayOfWeek?, DayOfWeek, DayOfWeek>(DayOfWeek.Monday, DayOfWeek.Friday);
+        }
+
+        private static void AssertCoalesce<TLeft, TRight, TResult>(TLeft left, TRight right, TResult expected) {
+            var x = Expression.Parameter(typeof(TLeft), "x");
+            var y = Expression.Parameter(typeof(TRight), "y");
+            var lambda = Expression.Lambda<Func<TLeft, TRight, TResult>>(Expression.Coalesce(x, y), x, y);
+
+            Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(left, right), Is.EqualTo(expected));
+#if NET
+            // .NET Framework cannot compile conversions to decimal in coalescing
+            Assert.That(lambda.Compile()(left, right), Is.EqualTo(expected));
+#endif
+        }
+
+        [Test]
+        public void DecimalCoalesceTest() {
+            AssertCoalesce<int?, decimal, decimal>(1, 2m, 1m);
+            AssertCoalesce<int?, decimal, decimal>(null, 2m, 2m);
+            AssertCoalesce<int?, decimal?, decimal?>(1, 2m, 1m);
+            AssertCoalesce<decimal?, int, decimal>(3m, 2, 3m);
+            AssertCoalesce<decimal?, int, decimal>(null, 2, 2m);
+            AssertCoalesce<decimal?, int?, decimal?>(null, 2, 2m);
+            AssertCoalesce<decimal?, int?, decimal?>(null, null, null);
+            AssertCoalesce<decimal?, long, decimal>(null, long.MinValue, long.MinValue);
+            AssertCoalesce<decimal?, ulong, decimal>(null, ulong.MaxValue, ulong.MaxValue);
+            AssertCoalesce<decimal?, char, decimal>(null, 'A', 65m);
+            AssertCoalesce<DayOfWeek?, decimal, decimal>(DayOfWeek.Friday, 2m, 5m);
+        }
+
+        [Test]
+        public void NestedNullableCoalesceTest() {
+            // a try block saves the stack depth, so the depth after a coalescing has to be tracked correctly
+            var x = Expression.Parameter(typeof(int?), "x");
+            var coalesce = Expression.Coalesce(x, Expression.Constant(2L));
+            var lambda = Expression.Lambda<Func<int?, long>>(
+                Expression.Add(
+                    Expression.Add(Expression.Constant(100L), coalesce),
+                    Expression.TryCatch(
+                        Expression.Throw(Expression.New(typeof(InvalidOperationException)), typeof(long)),
+                        Expression.Catch(typeof(InvalidOperationException), coalesce)
+                    )
+                ),
+                x
+            );
+
+            var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda);
+            Assert.That(interpreted(1), Is.EqualTo(102L));
+            Assert.That(interpreted(null), Is.EqualTo(104L));
         }
 
         private sealed class IdentityBinder : CallSiteBinder {

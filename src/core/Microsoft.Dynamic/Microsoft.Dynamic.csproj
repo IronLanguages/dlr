@@ -18,6 +18,7 @@
       T:System.Diagnostics.CodeAnalysis.NotNullWhenAttribute;
       P:System.Collections.ObjectModel.ReadOnlyCollection`1.Empty;
       P:System.Collections.ObjectModel.ReadOnlyDictionary`2.Empty;
+      M:System.Collections.Generic.Dictionary`2.TryAdd(`0,`1);
       M:System.Enum.IsDefined``1(``0);
       M:System.Reflection.MethodInfo.CreateDelegate``1;
       M:System.String.IndexOf(System.Char,System.StringComparison);
