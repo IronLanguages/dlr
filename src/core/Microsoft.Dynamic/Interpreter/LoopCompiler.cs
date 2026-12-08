@@ -258,7 +258,8 @@ namespace Microsoft.Scripting.Interpreter {
         private Expression VisitVariable(ParameterExpression node, ExpressionAccess access) {
             ParameterExpression? box;
 
-            if ((_loopLocals ?? throw new NotImplementedException("Variable accessed outside of a block in a loop body")).Contains(node)) {
+            // _loopLocals is null before the first block, e.g. in a loop body which isn't a block
+            if (_loopLocals is not null && _loopLocals.Contains(node)) {
                 // local to the loop - not propagated in or out
                 return node;
             }
