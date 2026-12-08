@@ -344,6 +344,91 @@ namespace Microsoft.Dynamic.Test {
             Assert.That(((MutableStruct)interpretedBox).Field, Is.EqualTo(((MutableStruct)compiledBox).Field));
         }
 
+        private static void AssertSwitch<T>(Func<Expression, SwitchExpression> makeSwitch, params T[] values) {
+            var x = Expression.Parameter(typeof(T), "x");
+            var lambda = Expression.Lambda<Func<T, string>>(makeSwitch(x), x);
+            var compiled = lambda.Compile();
+            var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda);
+
+            foreach (T value in values) {
+                Assert.That(interpreted(value), Is.EqualTo(compiled(value)), $"{typeof(T)}: {value}");
+            }
+        }
+
+        private static SwitchExpression MakeSwitch(Expression value, params object[] testValues) =>
+            Expression.Switch(value, Expression.Constant("default"), testValues.Select(
+                (test, i) => Expression.SwitchCase(Expression.Constant("case " + i), Expression.Constant(test, value.Type))
+            ).ToArray());
+
+        [Test]
+        public void SwitchTest() {
+            AssertSwitch(x => MakeSwitch(x, 1, 2, 1), 0, 1, 2);
+            AssertSwitch(x => MakeSwitch(x, 1L, 2L), 0L, 1L, 2L);
+            AssertSwitch(x => MakeSwitch(x, 'a', 'b'), 'a', 'b', 'c');
+            AssertSwitch(x => MakeSwitch(x, DayOfWeek.Monday, DayOfWeek.Friday), DayOfWeek.Sunday, DayOfWeek.Friday);
+            AssertSwitch(x => MakeSwitch(x, "a", null, "b"), "a", "b", "c", null);
+            AssertSwitch(x => MakeSwitch(x, 1, null), new int?[] { 1, 2, null });
+        }
+
+        [Test]
+        public void SwitchComparisonMethodTest() {
+            var method = typeof(InterpreterTest).GetMethod(nameof(EqualsIgnoreCase));
+
+            AssertSwitch(x => Expression.Switch(x, Expression.Constant("default"), method,
+                Expression.SwitchCase(Expression.Constant("a"), Expression.Constant("a"), Expression.Constant("b"))
+            ), "A", "b", "c");
+        }
+
+        public static bool EqualsIgnoreCase(string x, string y) => string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+
+        [Test]
+        public void SwitchEvaluationOrderTest() {
+            // test values are evaluated in order, up to the first match
+            var x = Expression.Parameter(typeof(int), "x");
+            var log = Expression.Parameter(typeof(List<int>), "log");
+            Expression Logged(int value) => Expression.Block(
+                Expression.Call(log, typeof(List<int>).GetMethod(nameof(List<int>.Add)), Expression.Constant(value)),
+                Expression.Constant(value));
+            var lambda = Expression.Lambda<Action<int, List<int>>>(
+                Expression.Switch(typeof(void), x, null, null,
+                    Expression.SwitchCase(Expression.Constant("not a value"), Logged(1), Logged(2)),
+                    Expression.SwitchCase(Expression.Empty(), Logged(3))
+                ), x, log);
+
+            for (int value = 0; value <= 3; value++) {
+                var expected = new List<int>();
+                var actual = new List<int>();
+                lambda.Compile()(value, expected);
+                Scripting.Generation.CompilerHelpers.LightCompile(lambda)(value, actual);
+                Assert.That(actual, Is.EqualTo(expected));
+            }
+        }
+
+        [Test]
+        public void SwitchInLoopTest() {
+            var i = Expression.Variable(typeof(long), "i");
+            var sum = Expression.Variable(typeof(long), "sum");
+            var done = Expression.Label("done");
+            var lambda = Expression.Lambda<Func<long>>(
+                Expression.Block(new[] { i, sum },
+                    Expression.Loop(
+                        Expression.Block(
+                            Expression.Assign(i, Expression.Add(i, Expression.Constant(1L))),
+                            Expression.Switch(typeof(void), i,
+                                Expression.Assign(sum, Expression.Add(sum, i)),
+                                null,
+                                Expression.SwitchCase(Expression.Goto(done), Expression.Constant(100L)),
+                                Expression.SwitchCase(Expression.Empty(), Expression.Constant(2L))
+                            )
+                        ), done),
+                    sum
+                ));
+
+            foreach (int threshold in new[] { 0, int.MaxValue }) {
+                Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda, threshold)(), Is.EqualTo(lambda.Compile()()));
+            }
+        }
+
         [Test]
         public void UnboxingKeepsTheBoxTest() {
             // IronPython relies on this, e.g. to advance an enumerator which is a value type
