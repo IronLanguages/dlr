@@ -1389,7 +1389,12 @@ namespace Microsoft.Scripting.Interpreter {
                 Compile(arg);
             }
 
-            EmitCall(node.Method, parameters);
+            if (node.Object is not null && TypeUtils.IsNullableType(node.Object.Type)
+                && NullableObjectMethods.TryGetReplacement(node.Method, out MethodInfo? replacement)) {
+                EmitCall(replacement);
+            } else {
+                EmitCall(node.Method, parameters);
+            }
         }
 
         private static bool IsLiftedUnaryCall(UnaryExpression node, MethodInfo method) {
@@ -1451,8 +1456,10 @@ namespace Microsoft.Scripting.Interpreter {
                 return;
             }
 
-            if (!method.IsStatic && method.DeclaringType?.IsValueType == false) {
-                Instructions.Emit(new RequireInstanceInstruction(parameters.Length));
+            // MethodInfoCallInstruction checks the instance on its own
+            if (!method.IsStatic && !method.IsVirtual && !method.DeclaringType!.IsValueType // instance methods have a declaring type
+                && instruction is not MethodInfoCallInstruction) {
+                instruction = new NonVirtualCallInstruction((CallInstruction)instruction);
             }
 
             Instructions.Emit(instruction);
@@ -1511,8 +1518,7 @@ namespace Microsoft.Scripting.Interpreter {
                     // a null T? is a null reference, which can't be used to invoke members of Nullable<T>
                     if (TypeUtils.IsNullableType(node.Expression.Type)) {
                         if (pi.Name == "HasValue") {
-                            Instructions.EmitLoad(null);
-                            Instructions.EmitNotEqual(typeof(object));
+                            Instructions.EmitNullableHasValue();
                         } else {
                             Debug.Assert(pi.Name == "Value");
                             Instructions.EmitRequireNullableValue();

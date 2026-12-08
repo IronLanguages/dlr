@@ -208,28 +208,6 @@ namespace Microsoft.Scripting.Interpreter {
         #endregion
     }
 
-    /// <summary>
-    /// Throws if the instance of an upcoming call is null. Neither open instance delegates nor reflection
-    /// do that the way the callvirt instruction does.
-    /// </summary>
-    internal sealed class RequireInstanceInstruction : Instruction {
-        private readonly int _depth;
-
-        // the instance lies below the arguments, which have to be evaluated before the check
-        internal RequireInstanceInstruction(int argumentCount) {
-            _depth = argumentCount + 1;
-        }
-
-        public override string InstructionName => "RequireInstance";
-
-        public override int Run(InterpretedFrame frame) {
-            if (frame.Data[frame.StackIndex - _depth] is null) {
-                throw new NullReferenceException();
-            }
-            return +1;
-        }
-    }
-
     internal sealed partial class MethodInfoCallInstruction : CallInstruction {
         private readonly MethodInfo _target;
         private readonly int _argumentCount;
@@ -269,6 +247,11 @@ namespace Microsoft.Scripting.Interpreter {
                 } catch (TargetInvocationException e) {
                     throw ExceptionHelpers.UpdateForRethrow(e.InnerException!); // reflection wraps the exception thrown by the invoked method
                 }
+            }
+
+            // reflection would throw TargetException
+            if (args[0] is null && !_target.DeclaringType!.IsValueType) { // instance methods have a declaring type
+                throw new NullReferenceException();
             }
 
             try {

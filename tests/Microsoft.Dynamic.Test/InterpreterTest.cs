@@ -521,12 +521,25 @@ namespace Microsoft.Dynamic.Test {
             Assert.That(interpretedList, Is.EqualTo(compiledList));
         }
 
-        public class Receiver {
+        public interface IReceiver {
+            int Implemented();
+        }
+
+        public abstract class ReceiverBase {
+            public abstract int Overridden();
+        }
+
+        public class Receiver : ReceiverBase, IReceiver {
             public int Field;
             public int Property { get; set; }
             public int this[int index] { get => index; set { } }
             public void Nothing() { }
             public int One() => 1;
+            public void Ignore(int value) { }
+            public int Implemented() => 1;
+            public sealed override int Overridden() => 1;
+            public virtual int Virtual() => 1;
+            public virtual int Generic<T>() => 1;
             public int Last(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j, int k, int l, int m, int n, int o, int p, int q) => q;
         }
 
@@ -545,6 +558,13 @@ namespace Microsoft.Dynamic.Test {
                 // methods which don't access the instance
                 Expression.Call(receiver, nameof(Receiver.Nothing), null),
                 Expression.Call(receiver, nameof(Receiver.One), null),
+                // virtual methods, including those which can't be overridden further
+                Expression.Call(receiver, nameof(Receiver.Virtual), null),
+                Expression.Call(receiver, nameof(Receiver.Overridden), null),
+                Expression.Call(receiver, nameof(Receiver.Implemented), null),
+                Expression.Call(receiver, typeof(ReceiverBase).GetMethod(nameof(ReceiverBase.Overridden))),
+                Expression.Call(receiver, typeof(IReceiver).GetMethod(nameof(IReceiver.Implemented))),
+                Expression.Call(receiver, nameof(Receiver.Generic), new[] { typeof(int) }),
                 // too many arguments for a delegate, so invoked through reflection
                 Expression.Call(receiver, typeof(Receiver).GetMethod(nameof(Receiver.Last)), Enumerable.Repeat(value, 17)),
             }) {
@@ -552,20 +572,69 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        public void NullArrayAccessorTest(int rank) {
+            // arrays of a higher rank are accessed through reflection
+            var type = rank == 1 ? typeof(int).MakeArrayType() : typeof(int).MakeArrayType(rank);
+            var array = Expression.Parameter(type, "array");
+            var indices = Enumerable.Repeat(Expression.Constant(0), rank).ToArray();
+            var arguments = indices.Concat(new[] { Expression.Constant(1) }).ToArray();
+
+            if (rank > 1) {
+                AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Call(array, type.GetMethod("Get"), indices), array), [[null]]);
+                AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Call(array, type.GetMethod("Set"), arguments), array), [[null]]);
+            }
+            AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.ArrayAccess(array, indices), array), [[null]]);
+        }
+
         [Test]
         public void NullReceiverArgumentEvaluationTest() {
             // the arguments are evaluated before the null instance is detected
-            var list = Expression.Parameter(typeof(List<int>), "list");
+            var receiver = Expression.Parameter(typeof(Receiver), "receiver");
             var log = Expression.Parameter(typeof(int[]), "log");
-            var lambda = Expression.Lambda<Action<List<int>, int[]>>(
-                Expression.Call(list, nameof(List<int>.Add), null, Expression.Assign(Expression.ArrayAccess(log, Expression.Constant(0)), Expression.Constant(1))),
-                list, log
+            var lambda = Expression.Lambda<Action<Receiver, int[]>>(
+                Expression.Call(receiver, nameof(Receiver.Ignore), null, Expression.Assign(Expression.ArrayAccess(log, Expression.Constant(0)), Expression.Constant(1))),
+                receiver, log
             );
 
             var evaluated = new int[1];
             var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda, int.MaxValue);
             Assert.Throws<NullReferenceException>(() => interpreted(null, evaluated));
             Assert.That(evaluated[0], Is.EqualTo(1));
+        }
+
+        public struct Named {
+            public override string ToString() => "named";
+        }
+
+        [TestCase(typeof(int), 42)]
+        [TestCase(typeof(DayOfWeek), DayOfWeek.Friday)]
+        [TestCase(typeof(Named), null)]
+        public void ObjectMethodOnNullableTest(Type type, object value) {
+            var x = Expression.Parameter(typeof(Nullable<>).MakeGenericType(type), "x");
+            var other = Expression.Parameter(typeof(object), "other");
+            value ??= Activator.CreateInstance(type);
+
+            foreach (Type declaringType in new[] { typeof(object), typeof(ValueType) }) {
+                foreach (Expression call in new Expression[] {
+                    Expression.Call(x, declaringType.GetMethod(nameof(ToString), Type.EmptyTypes)),
+                    Expression.Call(x, declaringType.GetMethod(nameof(GetHashCode), Type.EmptyTypes)),
+                    Expression.Call(x, declaringType.GetMethod(nameof(Equals), new[] { typeof(object) }), other),
+                    Expression.Call(x, typeof(object).GetMethod(nameof(GetType))),
+                }) {
+                    var lambda = Expression.Lambda(Expression.Convert(call, typeof(object)), x, other);
+                    AssertInterpretedMatchesCompiled(lambda, Pairs([null, value], [null, value, "other"]));
+                }
+            }
+        }
+
+        [Test]
+        public void DefaultEnumHasValueTest() {
+            var x = Expression.Convert(Expression.Default(typeof(DayOfWeek)), typeof(DayOfWeek?));
+            AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Property(x, "HasValue")), [[]]);
         }
 
         [TestCase(typeof(int), 42)]
