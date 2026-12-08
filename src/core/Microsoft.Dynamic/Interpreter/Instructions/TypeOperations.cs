@@ -18,7 +18,7 @@ namespace Microsoft.Scripting.Interpreter {
             _creator = delegateCreator;
         }
 
-        public override int ConsumedStack => _creator.Interpreter.ClosureSize;
+        public override int ConsumedStack => _creator.Interpreter?.ClosureSize ?? throw new NotImplementedException("Nested lambda that cannot be interpreted");
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
@@ -26,7 +26,7 @@ namespace Microsoft.Scripting.Interpreter {
             if (ConsumedStack > 0) {
                 closure = new StrongBox<object?>[ConsumedStack];
                 for (int i = closure.Length - 1; i >= 0; i--) {
-                    closure[i] = (StrongBox<object?>)frame.Pop();
+                    closure[i] = (StrongBox<object?>)frame.Pop()!; // the boxes of the closure variables
                 }
             } else {
                 closure = null;
@@ -133,9 +133,9 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            object value = frame.Peek();
+            object? value = frame.Peek();
             // throws InvalidCastException or NullReferenceException like the compiled code does
-            T result = (T)value;
+            T? result = (T?)value;
             // The box is kept, as code relies on the identity of boxed values. It only has to be replaced
             // when unboxing changes the type, as between an enum and its underlying type.
             if (_boxType is not null && value is not null && value.GetType() != _boxType) {
@@ -180,7 +180,7 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            frame.Push(Enum.ToObject(_enumType, frame.Pop()));
+            frame.Push(Enum.ToObject(_enumType, frame.Pop()!)); // an integral value
             return +1;
         }
 

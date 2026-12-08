@@ -2,8 +2,11 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 
@@ -18,28 +21,29 @@ namespace Microsoft.Scripting.Interpreter {
     /// compiled if they are executed often enough.
     /// </summary>
     internal sealed class LightDelegateCreator {
-        // null if we are forced to compile
         private readonly Expression _lambda;
 
         // Adaptive compilation support:
-        private Type _compiledDelegateType;
-        private Delegate _compiled;
+        private Type? _compiledDelegateType;
+        private Delegate? _compiled;
         private readonly Lock _compileLock = new();
 
-        internal LightDelegateCreator(Interpreter interpreter, LambdaExpression lambda) {
+        internal LightDelegateCreator(Interpreter? interpreter, LambdaExpression lambda) {
             Assert.NotNull(lambda);
             Interpreter = interpreter;
             _lambda = lambda;
         }
 
-        internal LightDelegateCreator(Interpreter interpreter, LightLambdaExpression lambda) {
+        internal LightDelegateCreator(Interpreter? interpreter, LightLambdaExpression lambda) {
             Assert.NotNull(lambda);
             Interpreter = interpreter;
             _lambda = lambda;
         }
 
-        internal Interpreter Interpreter { get; }
+        // null if we are forced to compile
+        internal Interpreter? Interpreter { get; }
 
+        [MemberNotNullWhen(true, nameof(Interpreter))]
         private bool HasClosure => Interpreter is not null && Interpreter.ClosureSize > 0;
 
         internal bool HasCompiled => _compiled is not null;
@@ -54,7 +58,7 @@ namespace Microsoft.Scripting.Interpreter {
             return CreateDelegate(null);
         }
 
-        internal Delegate CreateDelegate(StrongBox<object>[] closure) {
+        internal Delegate CreateDelegate(StrongBox<object?>[]? closure) {
             if (_compiled is not null) {
                 // If the delegate type we want is not a Func/Action, we can't
                 // use the compiled code directly. So instead just fall through
@@ -94,15 +98,16 @@ namespace Microsoft.Scripting.Interpreter {
         /// <summary>
         /// Used by LightLambda to get the compiled delegate.
         /// </summary>
-        internal Delegate CreateCompiledDelegate(StrongBox<object>[] closure) {
+        internal Delegate CreateCompiledDelegate(StrongBox<object?>[]? closure) {
             Debug.Assert(HasClosure == (closure is not null));
+            Delegate compiled = _compiled ?? throw new InvalidOperationException("The lambda has not been compiled.");
 
             if (HasClosure) {
                 // We need to apply the closure to get the actual delegate.
-                var applyClosure = (Func<StrongBox<object>[], Delegate>)_compiled;
-                return applyClosure(closure);
+                var applyClosure = (Func<StrongBox<object?>[], Delegate>)compiled;
+                return applyClosure(closure ?? throw new ArgumentNullException(nameof(closure)));
             }
-            return _compiled;
+            return compiled;
         }
 
         /// <summary>
@@ -110,7 +115,8 @@ namespace Microsoft.Scripting.Interpreter {
         /// future calls to Run will execute the compiled code instead of
         /// interpreting.
         /// </summary>
-        internal void Compile(object state) {
+        [MemberNotNull(nameof(_compiled))]
+        internal void Compile(object? state) {
             if (_compiled is not null) {
                 return;
             }
@@ -134,7 +140,7 @@ namespace Microsoft.Scripting.Interpreter {
                 }
 
                 if (HasClosure) {
-                    _compiled = LightLambdaClosureVisitor.BindLambda(lambda, Interpreter.ClosureVariables);
+                    _compiled = LightLambdaClosureVisitor.BindLambda(lambda, Interpreter.ClosureVariables ?? throw new InvalidOperationException("The interpreter has no closure variables."));
                 } else {
                     _compiled = lambda.Compile();
                 }
@@ -142,7 +148,7 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         private static Type GetFuncOrAction(LambdaExpression lambda) {
-            Type delegateType;
+            Type? delegateType;
             bool isVoid = lambda.ReturnType == typeof(void);
 
             if (isVoid && lambda.Parameters.Count == 2 &&

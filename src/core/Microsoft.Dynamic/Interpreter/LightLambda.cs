@@ -2,7 +2,10 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -26,38 +29,38 @@ namespace Microsoft.Scripting.Interpreter {
     }
 
     public partial class LightLambda {
-        private readonly StrongBox<object>[] _closure;
+        private readonly StrongBox<object?>[]? _closure;
         private readonly Interpreter _interpreter;
         private static readonly CacheDict<Type, Func<LightLambda, Delegate>> _runCache = new(100);
 
         // Adaptive compilation support
         private readonly LightDelegateCreator _delegateCreator;
-        private Delegate _compiled;
+        private Delegate? _compiled;
         private int _compilationThreshold;
 
         /// <summary>
         /// Provides notification that the LightLambda has been compiled.
         /// </summary>
-        public event EventHandler<LightLambdaCompileEventArgs> Compile;
+        public event EventHandler<LightLambdaCompileEventArgs>? Compile;
 
-        internal LightLambda(LightDelegateCreator delegateCreator, StrongBox<object>[] closure, int compilationThreshold) {
+        internal LightLambda(LightDelegateCreator delegateCreator, StrongBox<object?>[]? closure, int compilationThreshold) {
             _delegateCreator = delegateCreator;
             _closure = closure;
-            _interpreter = delegateCreator.Interpreter;
+            _interpreter = delegateCreator.Interpreter ?? throw new ArgumentException("The lambda cannot be interpreted.", nameof(delegateCreator));
             _compilationThreshold = compilationThreshold;
         }
 
-        private static Func<LightLambda, Delegate> GetRunDelegateCtor(Type delegateType) {
+        private static Func<LightLambda, Delegate>? GetRunDelegateCtor(Type delegateType) {
             lock (_runCache) {
-                if (_runCache.TryGetValue(delegateType, out Func<LightLambda, Delegate> fastCtor)) {
+                if (_runCache.TryGetValue(delegateType, out Func<LightLambda, Delegate>? fastCtor)) {
                     return fastCtor;
                 }
                 return MakeRunDelegateCtor(delegateType);
             }
         }
 
-        private static Func<LightLambda, Delegate> MakeRunDelegateCtor(Type delegateType) {
-            var method = delegateType.GetMethod("Invoke");
+        private static Func<LightLambda, Delegate>? MakeRunDelegateCtor(Type delegateType) {
+            var method = delegateType.GetMethod("Invoke") ?? throw new ArgumentException("Delegate type expected.", nameof(delegateType));
             var paramInfos = method.GetParameters();
             Type[] paramTypes;
             string name = "Run";
@@ -78,11 +81,11 @@ namespace Microsoft.Scripting.Interpreter {
 
             if (method.ReturnType == typeof(void) && paramTypes.Length == 2 &&
                 paramInfos[0].ParameterType.IsByRef && paramInfos[1].ParameterType.IsByRef) {
-                runMethod = typeof(LightLambda).GetMethod(nameof(LightLambda.RunVoidRef2), BindingFlags.NonPublic | BindingFlags.Instance);
-                paramTypes[0] = paramInfos[0].ParameterType.GetElementType();
-                paramTypes[1] = paramInfos[1].ParameterType.GetElementType();
+                runMethod = typeof(LightLambda).GetMethod(nameof(LightLambda.RunVoidRef2), BindingFlags.NonPublic | BindingFlags.Instance)!; // declared above
+                paramTypes[0] = paramInfos[0].ParameterType.GetElementType()!; // by-ref types have an element type
+                paramTypes[1] = paramInfos[1].ParameterType.GetElementType()!;
             } else if (method.ReturnType == typeof(void) && paramTypes.Length == 0) {
-                runMethod = typeof(LightLambda).GetMethod(nameof(LightLambda.RunVoid0), BindingFlags.NonPublic | BindingFlags.Instance);
+                runMethod = typeof(LightLambda).GetMethod(nameof(LightLambda.RunVoid0), BindingFlags.NonPublic | BindingFlags.Instance)!; // in LightLambda.Generated.cs
             } else {
                 for (int i = 0; i < paramInfos.Length; i++) {
                     paramTypes[i] = paramInfos[i].ParameterType;
@@ -94,11 +97,12 @@ namespace Microsoft.Scripting.Interpreter {
                 if (DelegateHelpers.MakeDelegate(paramTypes) == delegateType) {
                     name = "Make" + name + paramInfos.Length;
                     
-                    MethodInfo ctorMethod = typeof(LightLambda).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static).MakeGenericMethod(paramTypes);
+                    // LightLambda.Generated.cs has MakeRunN and MakeRunVoidN for every N < MaxParameters
+                    MethodInfo ctorMethod = typeof(LightLambda).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(paramTypes);
                     return _runCache[delegateType] = ctorMethod.CreateDelegate<Func<LightLambda, Delegate>>();
                 }
 
-                runMethod = typeof(LightLambda).GetMethod(name + paramInfos.Length, BindingFlags.NonPublic | BindingFlags.Instance);
+                runMethod = typeof(LightLambda).GetMethod(name + paramInfos.Length, BindingFlags.NonPublic | BindingFlags.Instance)!; // RunN and RunVoidN as well
             }
 
 #if FEATURE_LCG
@@ -107,7 +111,7 @@ namespace Microsoft.Scripting.Interpreter {
                 var ilgen = dm.GetILGenerator();
                 ilgen.Emit(OpCodes.Ldarg_0);
                 ilgen.Emit(OpCodes.Ldftn, runMethod.IsGenericMethodDefinition ? runMethod.MakeGenericMethod(paramTypes) : runMethod);
-                ilgen.Emit(OpCodes.Newobj, delegateType.GetConstructor(new[] { typeof(object), typeof(IntPtr) }));
+                ilgen.Emit(OpCodes.Newobj, delegateType.GetConstructor(new[] { typeof(object), typeof(IntPtr) })!); // every delegate type has it
                 ilgen.Emit(OpCodes.Ret);
                 return _runCache[delegateType] = (Func<LightLambda, Delegate>)dm.CreateDelegate(typeof(Func<LightLambda, Delegate>));
             } catch (SecurityException) {
@@ -123,7 +127,7 @@ namespace Microsoft.Scripting.Interpreter {
         private Delegate CreateCustomDelegate(Type delegateType) {
             PerfTrack.NoteEvent(PerfTrack.Categories.Compiler, "Synchronously compiling a custom delegate");
 
-            var method = delegateType.GetMethod("Invoke");
+            var method = delegateType.GetMethod("Invoke") ?? throw new ArgumentException("Delegate type expected.", nameof(delegateType));
             var paramInfos = method.GetParameters();
             var parameters = new ParameterExpression[paramInfos.Length];
             var parametersAsObject = new Expression[paramInfos.Length];
@@ -135,14 +139,14 @@ namespace Microsoft.Scripting.Interpreter {
 
             var data = Expression.NewArrayInit(typeof(object), parametersAsObject);
             var self = AstUtils.Constant(this);
-            var runMethod = typeof(LightLambda).GetMethod(nameof(LightLambda.Run));
+            var runMethod = typeof(LightLambda).GetMethod(nameof(LightLambda.Run))!; // declared below
             var body = Expression.Convert(Expression.Call(self, runMethod, data), method.ReturnType);
             var lambda = Expression.Lambda(delegateType, body, parameters);
             return lambda.Compile();
         }
 
         internal Delegate MakeDelegate(Type delegateType) {
-            Func<LightLambda, Delegate> fastCtor = GetRunDelegateCtor(delegateType);
+            Func<LightLambda, Delegate>? fastCtor = GetRunDelegateCtor(delegateType);
             if (fastCtor is not null) {
                 return fastCtor(this);
             }
@@ -150,6 +154,7 @@ namespace Microsoft.Scripting.Interpreter {
             return CreateCustomDelegate(delegateType);
         }
 
+        [MemberNotNullWhen(true, nameof(_compiled))]
         private bool TryGetCompiled() {
             // Use the compiled delegate if available.
             if (_delegateCreator.HasCompiled) {
@@ -192,9 +197,9 @@ namespace Microsoft.Scripting.Interpreter {
             return new InterpretedFrame(_interpreter, _closure);
         }
 
-        internal void RunVoidRef2<T0, T1>(ref T0 arg0, ref T1 arg1) {
+        internal void RunVoidRef2<T0, T1>(ref T0? arg0, ref T1? arg1) {
             if (_compiled is not null || TryGetCompiled()) {
-                ((ActionRef<T0, T1>)_compiled)(ref arg0, ref arg1);
+                ((ActionRef<T0?, T1?>)_compiled)(ref arg0, ref arg1);
                 return;
             }
 
@@ -207,17 +212,17 @@ namespace Microsoft.Scripting.Interpreter {
                 _interpreter.Run(frame);
             } finally {
                 frame.Leave(currentFrame);
-                arg0 = (T0)frame.Data[0];
-                arg1 = (T1)frame.Data[1];
+                arg0 = (T0?)frame.Data[0];
+                arg1 = (T1?)frame.Data[1];
             }
         }
 
-        public object Run(params object[] arguments) {
+        public object? Run(params object?[] arguments) {
             if (_compiled is not null || TryGetCompiled()) {
                 try {
                     return _compiled.DynamicInvoke(arguments);
                 } catch (TargetInvocationException e) {
-                    throw ExceptionHelpers.UpdateForRethrow(e.InnerException);
+                    throw ExceptionHelpers.UpdateForRethrow(e.InnerException!); // reflection wraps the exception thrown by the invoked delegate
                 }
             }
 

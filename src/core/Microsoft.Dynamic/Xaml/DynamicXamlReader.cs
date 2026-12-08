@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 #if FEATURE_WPF
 using System;
 using System.Xaml;
@@ -21,7 +23,7 @@ namespace Microsoft.Scripting.Runtime {
         /// are bound to methods defined in the provided Scope and converted using the provided DynamicOperations
         /// object.
         /// </summary>
-        public static object LoadComponent(dynamic scope, DynamicOperations operations, Stream stream, XamlSchemaContext schemaContext) {
+        public static object LoadComponent(dynamic scope, DynamicOperations operations, Stream stream, XamlSchemaContext? schemaContext) {
             return LoadComponent((object)scope, operations, new XamlXmlReader(stream, schemaContext ?? new XamlSchemaContext()));
         }
 
@@ -30,7 +32,7 @@ namespace Microsoft.Scripting.Runtime {
         /// are bound to methods defined in the provided Scope and converted using the provided DynamicOperations
         /// object.
         /// </summary>
-        public static object LoadComponent(dynamic scope, DynamicOperations operations, string filename, XamlSchemaContext schemaContext) {
+        public static object LoadComponent(dynamic scope, DynamicOperations operations, string filename, XamlSchemaContext? schemaContext) {
             using (var file = new StreamReader(filename)) {
                 return LoadComponent((object)scope, operations, new XamlXmlReader(file, schemaContext ?? new XamlSchemaContext()));
             }
@@ -41,7 +43,7 @@ namespace Microsoft.Scripting.Runtime {
         /// are bound to methods defined in the provided Scope and converted using the provided DynamicOperations
         /// object.
         /// </summary>
-        public static object LoadComponent(dynamic scope, DynamicOperations operations, XmlReader reader, XamlSchemaContext schemaContext) {
+        public static object LoadComponent(dynamic scope, DynamicOperations operations, XmlReader reader, XamlSchemaContext? schemaContext) {
             return LoadComponent((object)scope, operations, new XamlXmlReader(reader, schemaContext ?? new XamlSchemaContext()));
         }
 
@@ -50,7 +52,7 @@ namespace Microsoft.Scripting.Runtime {
         /// are bound to methods defined in the provided Scope and converted using the provided DynamicOperations
         /// object.
         /// </summary>
-        public static object LoadComponent(dynamic scope, DynamicOperations operations, TextReader reader, XamlSchemaContext schemaContext) {
+        public static object LoadComponent(dynamic scope, DynamicOperations operations, TextReader reader, XamlSchemaContext? schemaContext) {
             return LoadComponent((object)scope, operations, new XamlXmlReader(reader, schemaContext ?? new XamlSchemaContext()));
         }
 
@@ -69,7 +71,7 @@ namespace Microsoft.Scripting.Runtime {
             }
 
             foreach (string name in myWriter.Names) {
-                object value = myWriter.RootNameScope.FindName(name);
+                object? value = myWriter.RootNameScope.FindName(name);
                 if (value is not null) {
                     operations.SetMember((object)scope, name, value);
                 }
@@ -124,9 +126,9 @@ namespace Microsoft.Scripting.Runtime {
                 }
 
                 public override void SetValue(object instance, object value) {
-                    object target = _writer._operations.GetMember(_writer._scope, (string)value);
+                    object? target = _writer._operations.GetMember(_writer._scope, (string)value);
 
-                    _info.AddEventHandler(instance, (Delegate)_writer._operations.ConvertTo(target, _info.EventHandlerType));
+                    _info.AddEventHandler(instance, (Delegate?)_writer._operations.ConvertTo(target, _info.EventHandlerType));
                 }
             }
 

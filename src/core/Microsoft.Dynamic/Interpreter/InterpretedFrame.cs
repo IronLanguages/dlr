@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,7 +15,7 @@ using Microsoft.Scripting.Runtime;
 using System.Linq;
 
 namespace Microsoft.Scripting.Interpreter {
-    using InterpretedFrameThreadLocal = Microsoft.Scripting.Utils.ThreadLocal<InterpretedFrame>;
+    using InterpretedFrameThreadLocal = Microsoft.Scripting.Utils.ThreadLocal<InterpretedFrame?>;
 
     public sealed class InterpretedFrame {
         public static readonly InterpretedFrameThreadLocal CurrentFrame = new();
@@ -23,45 +25,43 @@ namespace Microsoft.Scripting.Interpreter {
         private readonly int[] _continuations;
         private int _continuationIndex;
         private int _pendingContinuation;
-        private object _pendingValue;
+        private object? _pendingValue;
 
-        public readonly object[] Data;
+        public readonly object?[] Data;
 
-        public readonly StrongBox<object>[] Closure;
+        public readonly StrongBox<object?>[]? Closure;
 
         public int StackIndex;
         public int InstructionIndex;
 
         // When a ThreadAbortException is raised from interpreted code this is the first frame that caught it.
         // No handlers within this handler re-abort the current thread when left.
-        public ExceptionHandler CurrentAbortHandler;
+        public ExceptionHandler? CurrentAbortHandler;
 
         // An exception rethrown when there is no handler for it in this frame.
         // Interpreter.Run throws it once the frame reaches the "return and rethrow" label.
-        internal Exception PendingRethrow;
+        internal Exception? PendingRethrow;
 
-        internal InterpretedFrame(Interpreter interpreter, StrongBox<object>[] closure) {
+        internal InterpretedFrame(Interpreter interpreter, StrongBox<object?>[]? closure) {
             Interpreter = interpreter;
             StackIndex = interpreter.LocalCount;
-            Data = new object[StackIndex + interpreter.Instructions.MaxStackDepth];
+            Data = new object?[StackIndex + interpreter.Instructions.MaxStackDepth];
 
             int c = interpreter.Instructions.MaxContinuationDepth;
-            if (c > 0) {
-                _continuations = new int[c];
-            }
+            _continuations = c > 0 ? new int[c] : Array.Empty<int>();
 
             Closure = closure;
         }
 
-        public DebugInfo GetDebugInfo(int instructionIndex) {
+        public DebugInfo? GetDebugInfo(int instructionIndex) {
             return DebugInfo.GetMatchingDebugInfo(Interpreter._debugInfos, instructionIndex);
         }
 
-        public string Name => Interpreter._name;
+        public string? Name => Interpreter._name;
 
         #region Data Stack Operations
 
-        public void Push(object value) {
+        public void Push(object? value) {
             Data[StackIndex++] = value;
         }
 
@@ -89,13 +89,13 @@ namespace Microsoft.Scripting.Interpreter {
             Data[StackIndex++] = value;
         }
 
-        public object Pop() {
+        public object? Pop() {
             var val = Data[--StackIndex];
             Data[StackIndex] = null;
             return val;
         }
 
-        public object Pop(int n) {
+        public object? Pop(int n) {
             StackIndex -= n;
             var val = Data[StackIndex];
             Array.Clear(Data, StackIndex, n);
@@ -106,7 +106,7 @@ namespace Microsoft.Scripting.Interpreter {
             StackIndex = Interpreter.LocalCount + depth;
         }
 
-        public object Peek() {
+        public object? Peek() {
             return Data[StackIndex - 1];
         }
 
@@ -120,7 +120,7 @@ namespace Microsoft.Scripting.Interpreter {
 
         #region Stack Trace
 
-        public InterpretedFrame Parent { get; private set; }
+        public InterpretedFrame? Parent { get; private set; }
 
         public static bool IsInterpretedFrame(MethodBase method) {
             ContractUtils.RequiresNotNull(method, nameof(method));
@@ -135,7 +135,7 @@ namespace Microsoft.Scripting.Interpreter {
         public static IEnumerable<StackFrame> GroupStackFrames(IEnumerable<StackFrame> stackTrace) {
             bool inInterpretedFrame = false;
             foreach (StackFrame frame in stackTrace) {
-                MethodBase method = frame.GetMethod();
+                MethodBase? method = frame.GetMethod();
 
                 // mono sets the method to null for dynamic methods
                 // IsInterpretedFrame doesn't allow null methods
@@ -157,7 +157,7 @@ namespace Microsoft.Scripting.Interpreter {
 #endif
 
         public IEnumerable<InterpretedFrameInfo> GetStackTraceDebugInfo() {
-            var frame = this;
+            InterpretedFrame? frame = this;
             do {
                 yield return new InterpretedFrameInfo(frame.Name, frame.GetDebugInfo(frame.InstructionIndex));
                 frame = frame.Parent;
@@ -170,15 +170,15 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
-        public static InterpretedFrameInfo[] GetExceptionStackTrace(Exception exception) {
+        public static InterpretedFrameInfo[]? GetExceptionStackTrace(Exception exception) {
             return exception.GetData(typeof(InterpretedFrameInfo)) as InterpretedFrameInfo[];
         }
 
 #if DEBUG
-        internal string[] Trace {
+        internal string?[] Trace {
             get {
-                var trace = new List<string>();
-                var frame = this;
+                var trace = new List<string?>();
+                InterpretedFrame? frame = this;
                 do {
                     trace.Add(frame.Name);
                     frame = frame.Parent;
@@ -246,21 +246,21 @@ namespace Microsoft.Scripting.Interpreter {
 
         internal void PopPendingContinuation() {
             _pendingValue = Pop();
-            _pendingContinuation = (int)Pop();
+            _pendingContinuation = (int)Pop()!; // pushed by PushPendingContinuation
         }
 
-        private static MethodInfo _Goto;
-        private static MethodInfo _VoidGoto;
+        private static MethodInfo? _Goto;
+        private static MethodInfo? _VoidGoto;
 
-        internal static MethodInfo GotoMethod => _Goto ?? (_Goto = typeof(InterpretedFrame).GetMethod("Goto"));
+        internal static MethodInfo GotoMethod => _Goto ??= typeof(InterpretedFrame).GetMethod(nameof(Goto))!; // declared below
 
-        internal static MethodInfo VoidGotoMethod => _VoidGoto ?? (_VoidGoto = typeof(InterpretedFrame).GetMethod("VoidGoto"));
+        internal static MethodInfo VoidGotoMethod => _VoidGoto ??= typeof(InterpretedFrame).GetMethod(nameof(VoidGoto))!; // declared below
 
         public int VoidGoto(int labelIndex) {
             return Goto(labelIndex, Interpreter.NoValue);
         }
 
-        public int Goto(int labelIndex, object value) {
+        public int Goto(int labelIndex, object? value) {
             // TODO: we know this at compile time (except for compiled loop):
             RuntimeLabel target = Interpreter._labels[labelIndex];
             if (_continuationIndex == target.ContinuationStackDepth) {

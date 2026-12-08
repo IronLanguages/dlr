@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Runtime.CompilerServices;
 
 namespace Microsoft.Scripting.Interpreter {
@@ -14,7 +16,7 @@ namespace Microsoft.Scripting.Interpreter {
 
         int IRuntimeVariables.Count => _boxes.Length;
 
-        object IRuntimeVariables.this[int index] {
+        object? IRuntimeVariables.this[int index] {
             get => _boxes[index].Value;
             set => _boxes[index].Value = value;
         }
