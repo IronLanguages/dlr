@@ -239,6 +239,60 @@ namespace Microsoft.Dynamic.Test {
             Scripting.Generation.CompilerHelpers.LightCompile(lambda).DynamicInvoke();
         }
 
+        private static void AssertSameAsCompiled(LambdaExpression lambda, params object[] args) {
+            object expected = lambda.Compile().DynamicInvoke(args);
+
+            Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda).DynamicInvoke(args), Is.EqualTo(expected), $"{lambda} with ({string.Join(", ", args)})");
+        }
+
+        [Test]
+        public void LiftedUserDefinedOperatorTest() {
+            var x = Expression.Parameter(typeof(decimal?), "x");
+            var y = Expression.Parameter(typeof(decimal?), "y");
+            object[] values = { null, 1m, 2m };
+
+            foreach (object a in values) {
+                foreach (Func<Expression, Expression> unary in new Func<Expression, Expression>[] {
+                    Expression.Negate, Expression.UnaryPlus, Expression.Increment, Expression.Decrement
+                }) {
+                    AssertSameAsCompiled(Expression.Lambda(unary(x), x), a);
+                }
+
+                foreach (object b in values) {
+                    foreach (ExpressionType type in new[] {
+                        ExpressionType.Add, ExpressionType.Subtract, ExpressionType.Multiply, ExpressionType.Divide, ExpressionType.Modulo,
+                        ExpressionType.Equal, ExpressionType.NotEqual, ExpressionType.LessThan, ExpressionType.LessThanOrEqual,
+                        ExpressionType.GreaterThan, ExpressionType.GreaterThanOrEqual
+                    }) {
+                        AssertSameAsCompiled(Expression.Lambda(Expression.MakeBinary(type, x, y), x, y), a, b);
+                    }
+
+                    foreach (ExpressionType type in new[] { ExpressionType.Equal, ExpressionType.NotEqual, ExpressionType.LessThan }) {
+                        AssertSameAsCompiled(Expression.Lambda(Expression.MakeBinary(type, x, y, liftToNull: true, method: null), x, y), a, b);
+                    }
+                }
+            }
+        }
+
+        private static decimal NegateIn(in decimal? x) => x is null ? 42m : -x.Value;
+
+        private static decimal? NegateInNullable(in decimal? x) => x is null ? 42m : -x.Value;
+
+        [Test]
+        public void UnaryOperatorWithNullableInParameterTest() {
+            // the parameter is decimal?, so the operator isn't lifted even though IsLifted says so
+            // (not compared with Expression.Compile, which throws on these trees on .NET)
+            var x = Expression.Parameter(typeof(decimal?), "x");
+            foreach (string name in new[] { nameof(NegateIn), nameof(NegateInNullable) }) {
+                var node = Expression.Negate(x, typeof(InterpreterTest).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static));
+                Assert.That(node.IsLifted, Is.True);
+
+                var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(Expression.Lambda<Func<decimal?, object>>(Expression.Convert(node, typeof(object)), x));
+                Assert.That(interpreted(null), Is.EqualTo(42m), name);
+                Assert.That(interpreted(1m), Is.EqualTo(-1m), name);
+            }
+        }
+
         public struct MutableStruct {
             public int Field;
             public int Property { get; set; }

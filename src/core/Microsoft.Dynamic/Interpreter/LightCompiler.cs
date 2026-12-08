@@ -519,7 +519,11 @@ namespace Microsoft.Scripting.Interpreter {
             if (node.Method is not null) {
                 Compile(node.Left);
                 Compile(node.Right);
-                EmitCall(node.Method);
+                if (node.IsLifted) {
+                    EmitLiftedBinaryCall(node);
+                } else {
+                    EmitCall(node.Method);
+                }
             } else {
                 switch (node.NodeType) {
                     case ExpressionType.ArrayIndex:
@@ -771,7 +775,12 @@ namespace Microsoft.Scripting.Interpreter {
             
             if (node.Method is not null) {
                 Compile(node.Operand);
-                EmitCall(node.Method);
+                if (IsLiftedUnaryCall(node)) {
+                    // the result of a lifted operator on null is null
+                    EmitLiftedCall(node.Method, 1, null, null);
+                } else {
+                    EmitCall(node.Method);
+                }
             } else {
                 switch (node.NodeType) {
                     case ExpressionType.Not:
@@ -1332,6 +1341,45 @@ namespace Microsoft.Scripting.Interpreter {
             }
 
             EmitCall(node.Method, parameters);
+        }
+
+        private static bool IsLiftedUnaryCall(UnaryExpression node) {
+            // UnaryExpression.IsLifted doesn't strip the by-ref of the parameter,
+            // so an operator taking an `in T?` parameter is reported as lifted
+            Type parameterType = node.Method.GetParameters()[0].ParameterType;
+            if (parameterType.IsByRef) {
+                parameterType = parameterType.GetElementType();
+            }
+            return node.IsLifted && !TypeUtils.AreEquivalent(parameterType, node.Operand.Type);
+        }
+
+        private void EmitLiftedBinaryCall(BinaryExpression node) {
+            object oneNull = null, bothNull = null;
+            if (!node.IsLiftedToNull) {
+                switch (node.NodeType) {
+                    case ExpressionType.Equal:
+                        oneNull = false;
+                        bothNull = true;
+                        break;
+                    case ExpressionType.NotEqual:
+                        oneNull = true;
+                        bothNull = false;
+                        break;
+                    case ExpressionType.LessThan:
+                    case ExpressionType.LessThanOrEqual:
+                    case ExpressionType.GreaterThan:
+                    case ExpressionType.GreaterThanOrEqual:
+                        oneNull = false;
+                        bothNull = false;
+                        break;
+                }
+            }
+
+            EmitLiftedCall(node.Method, 2, oneNull, bothNull);
+        }
+
+        private void EmitLiftedCall(MethodInfo method, int operandCount, object oneNull, object allNull) {
+            Instructions.Emit(new LiftedCallInstruction(CallInstruction.Create(method, method.GetParameters()), operandCount, oneNull, allNull));
         }
 
         public void EmitCall(MethodInfo method) {
