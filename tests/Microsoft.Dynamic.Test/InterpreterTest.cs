@@ -752,6 +752,31 @@ namespace Microsoft.Dynamic.Test {
             Assert.That(interpreted(null), Is.EqualTo(104L));
         }
 
+        public static void AddTen(ref int value) => value += 10;
+
+        [Test]
+        public void NestedLambdaWhichHasToBeCompiledTest() {
+            // arguments passed by reference and methods of value types can't be interpreted
+            var i = Expression.Variable(typeof(int), "i");
+            var date = Expression.Variable(typeof(DateTime), "date");
+            var addTen = Expression.Call(typeof(InterpreterTest).GetMethod(nameof(AddTen)), i);
+            var parse = Expression.Call(typeof(int), nameof(int.TryParse), null, Expression.Constant("7"), i);
+            var nextYear = Expression.Call(date, nameof(DateTime.AddYears), null, Expression.Constant(1));
+            var local = Expression.Lambda<Func<int>>(Expression.Block(new[] { i }, addTen, i));
+
+            foreach (Expression body in new Expression[] {
+                Expression.Invoke(local),
+                // two levels down
+                Expression.Invoke(Expression.Lambda<Func<int>>(Expression.Invoke(local))),
+                // variables of the outer lambda
+                Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Action>(addTen)), i),
+                Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Func<bool>>(parse)), i),
+                Expression.Block(new[] { date }, Expression.Property(Expression.Invoke(Expression.Lambda<Func<DateTime>>(nextYear)), nameof(DateTime.Year))),
+            }) {
+                AssertInterpretedMatchesCompiled(Expression.Lambda(body), [[]]);
+            }
+        }
+
         private sealed class IdentityBinder : CallSiteBinder {
             public override Expression Bind(object[] args, System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression> parameters, LabelTarget returnLabel)
                 => Expression.Return(returnLabel, parameters[0]);

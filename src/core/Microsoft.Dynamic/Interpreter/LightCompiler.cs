@@ -1577,6 +1577,14 @@ namespace Microsoft.Scripting.Interpreter {
             var compiler = new LightCompiler(this);
             var creator = compiler.CompileTop(node);
 
+            if (compiler._forceCompile) {
+                // A nested lambda can't be compiled on its own, so this lambda has to be compiled too.
+                // The instructions are discarded, only the stack depth has to remain consistent.
+                _forceCompile = true;
+                Instructions.EmitLoad(null);
+                return;
+            }
+
             if (compiler._locals.ClosureVariables is not null) {
                 foreach (ParameterExpression variable in compiler._locals.ClosureVariables.Keys) {
                     CompileGetBoxedVariable(variable);
