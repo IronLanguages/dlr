@@ -52,6 +52,7 @@ namespace Microsoft.Dynamic.Test {
         public class Counter {
             public int Field;
             public int Property { get; set; }
+            public static int StaticProperty { get; set; }
         }
 
         [Test]
@@ -84,6 +85,24 @@ namespace Microsoft.Dynamic.Test {
                     Expression.Invoke(increment),
                     x
                 ), x), 5);
+        }
+
+        [Test]
+        public void StaticPropertyAssignmentTest() {
+            var x = Expression.Parameter(typeof(int), "x");
+            var property = Expression.Property(null, typeof(Counter), nameof(Counter.StaticProperty));
+            // the property keeps its value between the runs
+            var reset = Expression.Assign(property, Expression.Constant(1));
+
+            foreach (Expression assignment in new Expression[] {
+                Expression.Assign(property, x),
+                Expression.AddAssign(property, x),
+                Expression.PostIncrementAssign(property),
+            }) {
+                // both the value of the assignment and the value of the property afterwards
+                AssertSameOutcome(Expression.Lambda<Func<int, int>>(Expression.Block(reset, assignment), x), 5);
+                AssertSameOutcome(Expression.Lambda<Func<int, int>>(Expression.Block(reset, assignment, property), x), 5);
+            }
         }
 
         public struct Point {
