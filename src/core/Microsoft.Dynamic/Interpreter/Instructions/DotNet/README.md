@@ -25,6 +25,7 @@ Copied from commit [`76b5b76`](https://github.com/dotnet/runtime/tree/76b5b76ceb
 | `NegateInstruction.cs` | `src/libraries/System.Linq.Expressions/src/System/Linq/Expressions/Interpreter/NegateInstruction.cs` |
 | `NotEqualInstruction.cs` | `src/libraries/System.Linq.Expressions/src/System/Linq/Expressions/Interpreter/NotEqualInstruction.cs` |
 | `NotInstruction.cs` | `src/libraries/System.Linq.Expressions/src/System/Linq/Expressions/Interpreter/NotInstruction.cs` |
+| `NumericConvertInstruction.cs` | `src/libraries/System.Linq.Expressions/src/System/Linq/Expressions/Interpreter/NumericConvertInstruction.cs` |
 | `OrInstruction.cs` | `src/libraries/System.Linq.Expressions/src/System/Linq/Expressions/Interpreter/OrInstruction.cs` |
 | `RightShiftInstruction.cs` | `src/libraries/System.Linq.Expressions/src/System/Linq/Expressions/Interpreter/RightShiftInstruction.cs` |
 | `SubInstruction.cs` | `src/libraries/System.Linq.Expressions/src/System/Linq/Expressions/Interpreter/SubInstruction.cs` |

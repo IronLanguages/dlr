@@ -679,11 +679,11 @@ namespace Microsoft.Scripting.Interpreter {
         #region Conversions
 
         public void EmitNumericConvertChecked(TypeCode from, TypeCode to) {
-            Emit(new NumericConvertInstruction.Checked(from, to));
+            Emit(new NumericConvertInstruction.Checked(from, to, isLiftedToNull: false));
         }
 
         public void EmitNumericConvertUnchecked(TypeCode from, TypeCode to) {
-            Emit(new NumericConvertInstruction.Unchecked(from, to));
+            Emit(new NumericConvertInstruction.Unchecked(from, to, isLiftedToNull: false));
         }
 
         #endregion
