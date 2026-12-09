@@ -7,6 +7,22 @@
 using System;
 
 namespace Microsoft.Scripting.Interpreter {
+    internal sealed class ArrayLengthInstruction : Instruction {
+        public static readonly ArrayLengthInstruction Instance = new();
+
+        private ArrayLengthInstruction() { }
+
+        public override int ConsumedStack => 1;
+        public override int ProducedStack => 1;
+        public override string InstructionName => "ArrayLength";
+
+        public override int Run(InterpretedFrame frame) {
+            var array = (Array)frame.Pop()!; // null throws NullReferenceException below, like the compiled code
+            frame.Push(array.Length);
+            return +1;
+        }
+    }
+
     public sealed class NewArrayInitInstruction<TElement> : Instruction {
         private readonly int _elementCount;
 
