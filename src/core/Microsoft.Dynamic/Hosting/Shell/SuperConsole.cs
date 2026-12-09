@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -111,7 +113,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
                 return Current;
             }
 
-            public string Root { get; set; }
+            public string? Root { get; set; }
         }
 
         /// <summary>
@@ -538,7 +540,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             _cursor.Place(_rendered);
         }
 
-        public override string ReadLine(int autoIndentSize) {
+        public override string? ReadLine(int autoIndentSize) {
             Initialize();
 
             _autoIndentSize = autoIndentSize;
@@ -733,7 +735,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         /// </summary>
         /// <param name="inputChanged"></param>
         /// <returns>The input string.</returns>
-        private string OnEnter(bool inputChanged) {
+        private string? OnEnter(bool inputChanged) {
             Output.Write("\n");
             string line = _input.ToString();
             if (line == FinalLineText) return null;

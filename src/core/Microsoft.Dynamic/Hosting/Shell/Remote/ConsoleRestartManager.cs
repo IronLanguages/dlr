@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 #if FEATURE_REMOTING
 
 using System;
@@ -52,7 +54,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Design", "CA1012:AbstractTypesShouldNotHaveConstructors")] // TODO: This is public only because the test (RemoteConsole.py) needs it to be so. The test should be rewritten
     public abstract class ConsoleRestartManager {
-        private RemoteConsoleHost _remoteConsoleHost;
+        private RemoteConsoleHost? _remoteConsoleHost;
         private readonly Thread _consoleThread;
         private readonly bool _exitOnNormalExit;
         private bool _terminating;
@@ -81,7 +83,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
 
         public Thread ConsoleThread =>  _consoleThread;
 
-        protected RemoteConsoleHost CurrentConsoleHost => _remoteConsoleHost;
+        protected RemoteConsoleHost? CurrentConsoleHost => _remoteConsoleHost;
 
         public abstract RemoteConsoleHost CreateRemoteConsoleHost();
 
@@ -147,7 +149,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
         // exception it may throw. This could be fixed if we built our own remoting channel which returned an error code
         // instead of propagating exceptions back from the remote runtime.
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes")]
-        public IList<string> GetMemberNames(string expression) {
+        public IList<string>? GetMemberNames(string expression) {
             Debug.Assert(Thread.CurrentThread != _consoleThread);
 
             lock (_accessLock) {
@@ -155,9 +157,13 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
                     return null;
                 }
 
-                ScriptEngine engine = _remoteConsoleHost.Engine;
+                ScriptEngine? engine = _remoteConsoleHost.Engine;
                 try {
-                    ScriptScope scope = _remoteConsoleHost.ScriptScope;
+                    ScriptScope? scope = _remoteConsoleHost.ScriptScope;
+                    if (engine is null || scope is null) {
+                        // the remote console host has not been started yet
+                        return null;
+                    }
                     ObjectOperations operations = engine.CreateOperations(scope);
                     ScriptSource src = engine.CreateScriptSourceFromString(expression, SourceCodeKind.Expression);
                     return operations.GetMemberNames(src.ExecuteAndWrap(scope));
@@ -203,7 +209,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
 
             lock (_accessLock) {
                 _terminating = true;
-                _remoteConsoleHost.Terminate(0);
+                (_remoteConsoleHost ?? throw new InvalidOperationException("No remote console host is running.")).Terminate(0);
             }
             
             _consoleThread.Join();

@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using Microsoft.Scripting.Utils;
 
@@ -9,12 +11,12 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
     [Serializable]
     public class ConsoleOptions {
-        private string _command;
-        private string _filename;
+        private string? _command;
+        private string? _filename;
         private bool _printVersion;
         private bool _exit;
         private int _autoIndentSize = 4;
-        private string[] _remainingArgs;
+        private string[]? _remainingArgs;
         private bool _introspection;
         private bool _autoIndent;
         private bool _handleExceptions = true;
@@ -24,7 +26,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         private bool _printUsage;
         private bool _isMta;
 #if FEATURE_REMOTING
-        private string _remoteRuntimeChannel;
+        private string? _remoteRuntimeChannel;
 #endif
 
         public bool AutoIndent {
@@ -64,7 +66,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         /// <summary>
         /// Literal script command given using -c option
         /// </summary>
-        public string Command {
+        public string? Command {
             get { return _command; }
             set { _command = value; }
         }
@@ -72,7 +74,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         /// <summary>
         /// Filename to execute passed on the command line options.
         /// </summary>
-        public string FileName {
+        public string? FileName {
             get { return _filename; }
             set { _filename = value; }
         }
@@ -96,7 +98,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Performance", "CA1819:PropertiesShouldNotReturnArrays")] // TODO: fix
-        public string[] RemainingArgs {
+        public string[]? RemainingArgs {
             get { return _remainingArgs; }
             set { _remainingArgs = value; }
         }
@@ -112,7 +114,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
 #if FEATURE_REMOTING
-        public string RemoteRuntimeChannel {
+        public string? RemoteRuntimeChannel {
             get { return _remoteRuntimeChannel; }
             set { _remoteRuntimeChannel = value; }
         }
@@ -129,7 +131,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             _printVersion = options._printVersion;
             _exit = options._exit;
             _autoIndentSize = options._autoIndentSize;
-            _remainingArgs = ArrayUtils.Copy(options._remainingArgs);
+            _remainingArgs = ArrayUtils.Copy(options._remainingArgs ?? throw new ArgumentException("The options to copy have no remaining arguments.", nameof(options)));
             _introspection = options._introspection;
             _autoIndent = options._autoIndent;
             _handleExceptions = options._handleExceptions;

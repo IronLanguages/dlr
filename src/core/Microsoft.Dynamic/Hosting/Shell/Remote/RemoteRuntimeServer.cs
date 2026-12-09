@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 #if FEATURE_REMOTING
 
 using System;
@@ -71,7 +73,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
                 Console.WriteLine(RemoteCommandDispatcher.OutputCompleteMarker);
 
                 // Block on Console.In. This is used to determine when the host process exits, since ReadLine will return null then.
-                string input = System.Console.ReadLine();
+                string? input = System.Console.ReadLine();
                 Debug.Assert(input is null);
             } finally {
                 ChannelServices.UnregisterChannel(channel);

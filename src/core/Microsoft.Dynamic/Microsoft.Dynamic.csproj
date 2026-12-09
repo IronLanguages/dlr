@@ -9,6 +9,7 @@
     <EmitCompilerGeneratedFiles>True</EmitCompilerGeneratedFiles>
     <MeziantouPolyfill_IncludedPolyfills>
       T:System.Diagnostics.CodeAnalysis.AllowNullAttribute;
+      T:System.Diagnostics.CodeAnalysis.DisallowNullAttribute;
       T:System.Diagnostics.CodeAnalysis.DoesNotReturnIfAttribute;
       T:System.Diagnostics.CodeAnalysis.MaybeNullAttribute;
       T:System.Diagnostics.CodeAnalysis.MaybeNullWhenAttribute;
