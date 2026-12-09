@@ -39,6 +39,10 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
             return "RemoteRuntime-" + Guid.NewGuid().ToString();
         }
 
+        private static InvalidOperationException RemoteRuntimeNotStarted() {
+            return new InvalidOperationException("The remote runtime has not been started.");
+        }
+
         private ProcessStartInfo GetProcessStartInfo() {
             ProcessStartInfo processInfo = new ProcessStartInfo();
             processInfo.Arguments = "-X:" + RemoteRuntimeServer.RemoteRuntimeArg + " " + _channelName;
@@ -162,12 +166,12 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
 
         protected override CommandLine CreateCommandLine() {
             return new RemoteConsoleCommandLine(
-                _scriptScope ?? throw new InvalidOperationException("The remote runtime has not been started."),
-                _remoteCommandDispatcher ?? throw new InvalidOperationException("The remote runtime has not been started."),
+                _scriptScope ?? throw RemoteRuntimeNotStarted(),
+                _remoteCommandDispatcher ?? throw RemoteRuntimeNotStarted(),
                 _remoteOutputReceived);
         }
 
-        public ScriptScope? ScriptScope { get { return (CommandLine ?? throw new InvalidOperationException("The command line has not been created.")).ScriptScope; } }
+        public ScriptScope? ScriptScope { get { return (CommandLine ?? throw NoCommandLine()).ScriptScope; } }
         public Process? RemoteRuntimeProcess { get { return _remoteRuntimeProcess; } }
 
         // TODO: We have to catch all exceptions as we are executing user code in the remote runtime, and we cannot control what 
@@ -175,7 +179,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
         // instead of propagating exceptions back from the remote runtime.
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes")]
         protected override void UnhandledException(ScriptEngine engine, Exception e) {
-            var commandLine = (RemoteConsoleCommandLine?)CommandLine ?? throw new InvalidOperationException("The command line has not been created.");
+            var commandLine = (RemoteConsoleCommandLine?)CommandLine ?? throw NoCommandLine();
             commandLine.UnhandledExceptionWorker(e);
         }
         /// <summary>
@@ -194,7 +198,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
         /// </summary>
         /// <returns>true if a Thread.Abort was actually called. false if there is no active call to Execute</returns>
         public bool AbortCommand() {
-            return (_remoteCommandDispatcher ?? throw new InvalidOperationException("The remote runtime has not been started.")).AbortCommand();
+            return (_remoteCommandDispatcher ?? throw RemoteRuntimeNotStarted()).AbortCommand();
         }
 
         public override int Run(string[] args) {

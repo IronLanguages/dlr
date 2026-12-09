@@ -38,19 +38,23 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         public ScriptRuntimeSetup RuntimeSetup {
-            get { return _runtimeSetup ?? throw new InvalidOperationException("No arguments are being parsed."); }
+            get { return _runtimeSetup ?? throw NotParsing(); }
         }
 
         public LanguageSetup LanguageSetup {
-            get { return _languageSetup ?? throw new InvalidOperationException("No arguments are being parsed."); }
+            get { return _languageSetup ?? throw NotParsing(); }
         }
 
         public PlatformAdaptationLayer Platform {
-            get { return _platform ?? throw new InvalidOperationException("No arguments are being parsed."); }
+            get { return _platform ?? throw NotParsing(); }
         }
 
         private string[] Args {
-            get { return _args ?? throw new InvalidOperationException("No arguments are being parsed."); }
+            get { return _args ?? throw NotParsing(); }
+        }
+
+        private static InvalidOperationException NotParsing() {
+            return new InvalidOperationException("No arguments are being parsed.");
         }
 
         public abstract ConsoleOptions CommonConsoleOptions {
