@@ -1577,8 +1577,10 @@ namespace Microsoft.Scripting.Interpreter {
             var compiler = new LightCompiler(this);
             var creator = compiler.CompileTop(node);
 
-            if (compiler._forceCompile) {
-                // A nested lambda can't be compiled on its own, so this lambda has to be compiled too.
+            if (compiler._forceCompile && compiler._locals.ClosureVariables is not null) {
+                // The nested lambda can't be interpreted and uses variables of this lambda or of an enclosing one,
+                // so it can only be compiled together with the lambda which declares them (the closure variables
+                // are also closure variables of this lambda, so the enclosing lambdas are told in turn).
                 // The instructions are discarded, only the stack depth has to remain consistent.
                 _forceCompile = true;
                 Instructions.EmitLoad(null);

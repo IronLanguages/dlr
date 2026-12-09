@@ -764,17 +764,34 @@ namespace Microsoft.Dynamic.Test {
             var nextYear = Expression.Call(date, nameof(DateTime.AddYears), null, Expression.Constant(1));
             var local = Expression.Lambda<Func<int>>(Expression.Block(new[] { i }, addTen, i));
 
-            foreach (Expression body in new Expression[] {
-                Expression.Invoke(local),
+            // An enclosing lambda is only compiled when the nested lambda uses its variables
+            // (or those of a lambda which encloses it), otherwise the nested lambda is compiled on its own.
+            foreach ((Expression body, bool interpreted) in new (Expression, bool)[] {
+                (Expression.Invoke(local), true),
                 // two levels down
-                Expression.Invoke(Expression.Lambda<Func<int>>(Expression.Invoke(local))),
+                (Expression.Invoke(Expression.Lambda<Func<int>>(Expression.Invoke(local))), true),
                 // variables of the outer lambda
-                Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Action>(addTen)), i),
-                Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Func<bool>>(parse)), i),
-                Expression.Block(new[] { date }, Expression.Property(Expression.Invoke(Expression.Lambda<Func<DateTime>>(nextYear)), nameof(DateTime.Year))),
+                (Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Action>(addTen)), i), false),
+                (Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Func<bool>>(parse)), i), false),
+                (Expression.Block(new[] { date }, Expression.Property(Expression.Invoke(Expression.Lambda<Func<DateTime>>(nextYear)), nameof(DateTime.Year))), false),
+                // a variable of the outer lambda used through an intermediate lambda: they are all compiled
+                (Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Action>(Expression.Invoke(Expression.Lambda<Action>(addTen)))), i), false),
+                // a variable of the intermediate lambda: only the intermediate lambda is compiled
+                (Expression.Invoke(Expression.Lambda<Func<int>>(Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Action>(addTen)), i))), true),
             }) {
-                AssertInterpretedMatchesCompiled(Expression.Lambda(body), [[]]);
+                var lambda = Expression.Lambda(body);
+                AssertInterpretedMatchesCompiled(lambda, [[]]);
+
+                var interpretedDelegate = Scripting.Generation.CompilerHelpers.LightCompile(lambda, int.MaxValue);
+                Assert.That(interpretedDelegate.Target is Scripting.Interpreter.LightLambda, Is.EqualTo(interpreted), body.ToString());
             }
+
+            // the intermediate lambda of the last case is compiled
+            var intermediate = Expression.Lambda<Func<int>>(Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Action>(addTen)), i));
+            var outer = Expression.Lambda<Func<Func<int>>>(intermediate);
+            var createIntermediate = (Func<Func<int>>)Scripting.Generation.CompilerHelpers.LightCompile(outer, int.MaxValue);
+            Assert.That(createIntermediate.Target, Is.InstanceOf<Scripting.Interpreter.LightLambda>());
+            Assert.That(createIntermediate().Target, Is.Not.InstanceOf<Scripting.Interpreter.LightLambda>());
         }
 
         private sealed class IdentityBinder : CallSiteBinder {
