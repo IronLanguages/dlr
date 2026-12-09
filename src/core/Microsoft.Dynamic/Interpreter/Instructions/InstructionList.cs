@@ -722,10 +722,6 @@ namespace Microsoft.Scripting.Interpreter {
             Emit(InstructionFactory.GetFactory(type).Cast());
         }
 
-        internal void EmitNullableHasValue() {
-            Emit(NullableHasValueInstruction.Instance);
-        }
-
         internal void EmitRequireNullableValue() {
             Emit(RequireNullableValueInstruction.Instance);
         }
