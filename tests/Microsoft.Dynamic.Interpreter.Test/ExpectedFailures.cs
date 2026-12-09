@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -12,30 +13,46 @@ using Xunit.Sdk;
 using Xunit.v3;
 
 [assembly: TestFramework(typeof(Microsoft.Dynamic.Interpreter.Test.ExpectedFailuresFramework))]
+[assembly: Microsoft.Dynamic.Interpreter.Test.SkipBclCompilerCases]
 
 namespace Microsoft.Dynamic.Interpreter.Test
 {
     // Tests listed in ExpectedFailures.txt still run: a failure is reported as skipped,
     // a pass is reported as a failure so the entry gets removed.
-    // A failure in a test that never reached the DLR interpreter only tests the BCL: it's reported as skipped too.
+    // On .NET Framework and Mono, a failure in an upstream test that never reached the DLR interpreter is a BCL difference: it's reported as skipped too.
     public sealed class ExpectedFailuresFramework : XunitTestFramework
     {
+        // Invariant culture, so the numbers in display names match ExpectedFailures.txt
+        public ExpectedFailuresFramework()
+        {
+            CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        }
+
+        private static readonly string CurrentRuntime =
+            System.PlatformDetection.IsMonoRuntime ? "mono"
+            : System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription.StartsWith(".NET Framework", StringComparison.Ordinal) ? "netfx"
+            : "coreclr";
+
+        private const string Configuration =
+#if DEBUG
+            "debug";
+#else
+            "release";
+#endif
+
         protected override ITestFrameworkExecutor CreateExecutor(Assembly assembly)
             => new Executor(base.CreateExecutor(assembly), Expected.Load(assembly));
 
         // Exact display names, plus patterns where '*' matches any text (for theories with many failing rows).
         // A '?' prefix marks a name shared by passing and failing theory rows: its passes aren't flagged.
-        // A runtime tag limits an entry to (or with '!', excludes) a runtime: "[netfx] ", "[mono] ", "[coreclr] ".
+        // A tag limits an entry to (or with '!', excludes) a runtime or configuration: "[netfx] ", "[mono] ", "[coreclr] ", "[debug] ", "[release] ".
         private sealed class Expected
         {
-            private static readonly string CurrentRuntime =
-                System.PlatformDetection.IsMonoRuntime ? "mono"
-                : System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription.StartsWith(".NET Framework", StringComparison.Ordinal) ? "netfx"
-                : "coreclr";
+            private static readonly HashSet<string> KnownTags = new() { "netfx", "mono", "coreclr", "debug", "release" };
 
-            private readonly HashSet<string> _names = new();
-            private readonly HashSet<string> _mixed = new();
-            private readonly List<Regex> _patterns = new();
+            // Name or pattern -> must fail (false for '?' entries)
+            private readonly Dictionary<string, bool> _names = new();
+            private readonly List<(Regex Pattern, bool MustFail)> _patterns = new();
 
             public static Expected Load(Assembly assembly)
             {
@@ -52,21 +69,30 @@ namespace Microsoft.Dynamic.Interpreter.Test
                         string tag = line.Substring(1, end - 1);
                         line = line.Substring(end + 2);
                         bool negate = tag.StartsWith('!');
-                        if ((tag.TrimStart('!') == CurrentRuntime) == negate) continue;
+                        tag = tag.TrimStart('!');
+                        if (!KnownTags.Contains(tag)) throw new InvalidOperationException($"Unknown tag '{tag}' in ExpectedFailures.txt");
+                        if ((tag == CurrentRuntime || tag == Configuration) == negate) continue;
                     }
-                    if (line.StartsWith('?'))
-                        expected._mixed.Add(line.Substring(1));
-                    else if (line.Contains('*'))
-                        expected._patterns.Add(new Regex("^" + Regex.Escape(line).Replace(@"\*", ".*") + "$", RegexOptions.CultureInvariant));
+                    bool mustFail = !line.StartsWith('?');
+                    if (!mustFail) line = line.Substring(1);
+                    if (line.Contains('*'))
+                        expected._patterns.Add((new Regex("^" + Regex.Escape(line).Replace(@"\*", ".*") + "$", RegexOptions.CultureInvariant), mustFail));
                     else
-                        expected._names.Add(line);
+                        expected._names[line] = mustFail;
                 }
                 return expected;
             }
 
-            public bool MayFail(string name) => MustFail(name) || _mixed.Contains(name);
-
-            public bool MustFail(string name) => _names.Contains(name) || _patterns.Any(p => p.IsMatch(name));
+            // null: not listed; false: may fail; true: must fail
+            public bool? Lookup(string name)
+            {
+                bool? result = _names.TryGetValue(name, out bool mustFail) ? mustFail : null;
+                foreach (var (pattern, patternMustFail) in _patterns)
+                {
+                    if (pattern.IsMatch(name)) result = result == true || patternMustFail;
+                }
+                return result;
+            }
         }
 
         private sealed class Executor(ITestFrameworkExecutor inner, Expected expected) : ITestFrameworkExecutor
@@ -79,26 +105,26 @@ namespace Microsoft.Dynamic.Interpreter.Test
         {
             private const string Prefix = "System.Linq.Expressions.Tests.";
 
-            private readonly ConcurrentDictionary<string, string> _expectedTests = new();
+            // Upstream tests' unique IDs -> display names without the prefix
+            private readonly ConcurrentDictionary<string, string> _upstreamTests = new();
 
             public bool OnMessage(IMessageSinkMessage message)
             {
                 switch (message)
                 {
-                    case ITestStarting starting:
-                        var name = starting.TestDisplayName.StartsWith(Prefix, StringComparison.Ordinal) ? starting.TestDisplayName.Substring(Prefix.Length) : starting.TestDisplayName;
-                        if (expected.MayFail(name)) _expectedTests[starting.TestUniqueID] = name;
+                    case ITestStarting starting when starting.TestDisplayName.StartsWith(Prefix, StringComparison.Ordinal):
+                        _upstreamTests[starting.TestUniqueID] = starting.TestDisplayName.Substring(Prefix.Length);
                         break;
 
-                    case ITestFailed failed when _expectedTests.ContainsKey(failed.TestUniqueID):
+                    case ITestFailed failed when _upstreamTests.TryGetValue(failed.TestUniqueID, out var failedName) && expected.Lookup(failedName) is not null:
                         message = Skipped(failed, "Expected failure");
                         break;
 
-                    case ITestFailed failed when !DlrCompile.ReachedTests.ContainsKey(failed.TestUniqueID):
+                    case ITestFailed failed when CurrentRuntime != "coreclr" && _upstreamTests.ContainsKey(failed.TestUniqueID) && !DlrCompile.ReachedTests.ContainsKey(failed.TestUniqueID):
                         message = Skipped(failed, "Doesn't reach the DLR interpreter");
                         break;
 
-                    case ITestPassed passed when _expectedTests.TryGetValue(passed.TestUniqueID, out var passedName) && expected.MustFail(passedName):
+                    case ITestPassed passed when _upstreamTests.TryGetValue(passed.TestUniqueID, out var passedName) && expected.Lookup(passedName) == true:
                         message = TestFailed.FromException(
                             new XunitException($"Unexpected pass: remove '{passedName}' from ExpectedFailures.txt"),
                             passed.AssemblyUniqueID, passed.TestCollectionUniqueID, passed.TestClassUniqueID, passed.TestMethodUniqueID,
@@ -123,6 +149,22 @@ namespace Microsoft.Dynamic.Interpreter.Test
                 Warnings = failed.Warnings,
                 Reason = $"{reason}: {failed.ExceptionTypes.FirstOrDefault()}: {failed.Messages.FirstOrDefault()}",
             };
+        }
+    }
+
+    // useInterpreter: false cases only test the BCL compiler. Skipped here rather than filtered out, since theories whose data
+    // xunit can't enumerate ahead of time only produce their cases at run time.
+    [AttributeUsage(AttributeTargets.Assembly)]
+    public sealed class SkipBclCompilerCasesAttribute : BeforeAfterTestAttribute
+    {
+        public override void Before(MethodInfo methodUnderTest, IXunitTest test)
+        {
+            var parameters = methodUnderTest.GetParameters();
+            for (int i = 0; i < parameters.Length && i < test.TestMethodArguments.Length; i++)
+            {
+                if (parameters[i].Name == "useInterpreter" && test.TestMethodArguments[i] is false)
+                    Assert.Skip("useInterpreter: false only tests the BCL compiler");
+            }
         }
     }
 }

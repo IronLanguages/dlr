@@ -1,6 +1,7 @@
 # Tests from DotNet/ that fail on the DLR interpreter. They still run: a failure is reported as skipped, a pass fails the run.
 # One xunit display name per line, without the System.Linq.Expressions.Tests. prefix; '*' matches any text.
 # A leading '?' marks a name shared by passing and failing theory rows (their display names are identical): failures are skipped, passes aren't flagged.
+# A leading [netfx], [mono], [coreclr], [debug] or [release] tag limits an entry to that runtime or configuration; [!tag] excludes it.
 
 ## Not implemented in LightCompiler (NotImplementedException)
 
@@ -285,8 +286,8 @@ ConvertTests.ImplicitHalfLiftedOverloadedConversionExplicitlySetMethod(useInterp
 ?TypeIs.ExpressionEvaluationCompiled(expression: default(Void), type: typeof(string), useInterpreter: True)
 
 # Switch with only a default case: Debug.Assert on stack depth in LightCompiler.CompileNoLabelPush (Debug builds only)
-?SwitchTests.DefaultOnlySwitch(useInterpreter: True)
-?SwitchTests.DefaultOnlySwitchWithSideEffect(useInterpreter: True)
+[debug] SwitchTests.DefaultOnlySwitch(useInterpreter: True)
+[debug] SwitchTests.DefaultOnlySwitchWithSideEffect(useInterpreter: True)
 
 # TypeIs with array covariance (e.g. C[] is object[]) returns false
 IsTests.CheckCustom2ArrayIsCustomArrayTest(useInterpreter: True)
@@ -414,6 +415,13 @@ LambdaTests.ValidateThatInterpreterWithSimpleTypeUsesDynamicThunk
 InterpreterTests.VerifyInstructions_Simple
 InterpreterTests.VerifyInstructions_Exceptions
 
+## .NET BCL bugs (upstream ActiveIssue markers are ignored, so these run)
+
+# Try inside an exception filter, BCL compiler only (dotnet/runtime#20083): may pass once .NET fixes it. On .NET Framework and Mono, the reach rule skips them
+[coreclr] ?ExceptionHandlingExpressions.TryCatchWithinFilterCompiled
+[coreclr] ?ExceptionHandlingExpressions.TryFinallyWithinFilterCompiled
+[coreclr] ?ExceptionHandlingExpressions.TryCatchThrowingWithinFilterCompiled
+
 ## .NET Framework BCL (System.Core) differences: the test reaches the DLR, but fails in the BCL
 
 # BCL compiler's StackSpiller can't spill around ref arguments / ref instances (NotSupportedException)
@@ -436,3 +444,11 @@ InterpreterTests.VerifyInstructions_Exceptions
 
 # MemberInitExpression.Reduce uses a variable out of scope (the DLR rightly reports an unbound variable)
 [netfx] MemberInitTests.Reduce(useInterpreter: True)
+
+## Classic Mono differences
+
+# No OutOfMemoryException for a 2^31-1 element array of small elements (depends on element size and memory)
+[mono] ?ArrayBoundsTests.NewArrayBounds(arrayType: *, size: 2147483647, *useInterpreter: True)
+
+# The reference OverflowException thrown by the runtime has an empty message
+[mono] ArrayBoundsTests.MultipleNegativeBoundErrorMessage(useInterpreter: True)
