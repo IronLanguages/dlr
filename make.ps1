@@ -17,8 +17,11 @@ $_BASEDIR = Split-Path -Path $MyInvocation.MyCommand.Definition -Parent
 
 $_defaultFrameworkSettings = @{
     "runner" = "dotnet";
-    "tests" = @{ "Microsoft.Dynamic.Test" = "tests/Microsoft.Dynamic.Test"; "Microsoft.Scripting.Test" = "tests/Microsoft.Scripting.Test"; "Metadata" = "tests/Metadata"; "HostingTest" = "tests/HostingTest" };
-    "args" = @('test', '--project', '__BASEDIR__/__TESTFOLDER__', '-f', '__FRAMEWORK__', '-c', '__CONFIGURATION__', '--no-build', '--report-trx', '--report-trx-filename', "__FILTERNAME__-__TESTDESC__-__FRAMEWORK__-__CONFIGURATION__-result.trx", '--settings', '__RUNSETTINGS__');
+    "tests" = @{ "Microsoft.Dynamic.Test" = "tests/Microsoft.Dynamic.Test"; "Microsoft.Scripting.Test" = "tests/Microsoft.Scripting.Test"; "Metadata" = "tests/Metadata"; "HostingTest" = "tests/HostingTest"; "Microsoft.Dynamic.Interpreter.Test" = "tests/Microsoft.Dynamic.Interpreter.Test" };
+    "args" = @('test', '--project', '__BASEDIR__/__TESTFOLDER__', '-f', '__FRAMEWORK__', '-c', '__CONFIGURATION__', '--no-build', '--report-trx', '--report-trx-filename', "__FILTERNAME__-__TESTDESC__-__FRAMEWORK__-__CONFIGURATION__-result.trx");
+    "runSettingsArgs" = @('--settings', '__RUNSETTINGS__');
+    # xunit.v3 doesn't take runsettings
+    "noRunSettings" = @("Microsoft.Dynamic.Interpreter.Test");
     "filterArg" = '--filter="__FILTER__"';
     "filters" = @{
         "all" = "";
@@ -27,6 +30,10 @@ $_defaultFrameworkSettings = @{
 
 # Overrides for the default framework settings
 $_FRAMEWORKS = @{}
+
+# xunit.v3 needs .NET Framework 4.7.2: run the interpreter tests' net472 build with the net462 tests
+$_FRAMEWORKS["net462"] = $_defaultFrameworkSettings.Clone()
+$_FRAMEWORKS["net462"]["testFrameworks"] = @{ "Microsoft.Dynamic.Interpreter.Test" = "net472" }
 
 function Main([String] $target, [String] $configuration) {
     dotnet msbuild Build.proj /m /t:$target /p:Configuration=$configuration /verbosity:minimal /nologo /p:Platform="Any CPU" /bl:build-$target-$configuration.binlog
@@ -96,6 +103,10 @@ function Test([String] $target, [String] $configuration, [String[]] $frameworks,
 
             $testname = "";
             $filtername = $target
+            $testFramework = $framework
+            if ($frameworkSettings["testFrameworks"] -and $frameworkSettings["testFrameworks"].ContainsKey($testdesc)) {
+                $testFramework = $frameworkSettings["testFrameworks"][$testdesc]
+            }
 
             # generate the runsettings file for the settings
             $runSettings = GenerateRunSettings $frameworkSettings["tests"][$testdesc] $framework $platform $configuration $runIgnored
@@ -109,7 +120,7 @@ function Test([String] $target, [String] $configuration, [String[]] $frameworks,
             $filter = $frameworkSettings["filters"][$filtername]
 
             $replacements = @{
-                "__FRAMEWORK__" = $framework;
+                "__FRAMEWORK__" = $testFramework;
                 "__CONFIGURATION__" = $configuration;
                 "__FILTERNAME__" = $filtername;
                 "__FILTER__" = $filter;
@@ -123,6 +134,9 @@ function Test([String] $target, [String] $configuration, [String[]] $frameworks,
             $runner = $frameworkSettings["runner"]
             # make a copy of the args array
             [Object[]] $args = @() + $frameworkSettings["args"]
+            if ($frameworkSettings["noRunSettings"] -notcontains $testdesc) {
+                $args += $frameworkSettings["runSettingsArgs"]
+            }
             # replace the placeholders with actual values
             for([int] $i = 0; $i -lt $args.Length; $i++) {
                 foreach($r in $replacements.Keys) {
@@ -159,7 +173,7 @@ function Purge() {
     Get-ChildItem -Name "obj" -Directory -Path $_BASEDIR -Recurse | Remove-Item -Force -Recurse
 
     Write-Verbose "Deleting ""bin"" directories..."
-    foreach ($dir in @("", "src/samples/sympl/csharp", "tests/Microsoft.Dynamic.Benchmarks")) {
+    foreach ($dir in @("", "src/samples/sympl/csharp", "tests/Microsoft.Dynamic.Benchmarks", "tests/Microsoft.Dynamic.Interpreter.Test", "tests/Microsoft.Dynamic.Interpreter.Test/Generator")) {
         if (Test-Path (Join-Path $_BASEDIR $dir "bin" -OutVariable targetPath)) {
             Remove-Item -Path $targetPath -Force -Recurse
         }

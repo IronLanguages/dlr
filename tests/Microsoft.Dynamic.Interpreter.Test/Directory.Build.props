@@ -1,0 +1,7 @@
+<Project>
+
+  <!-- Skip tests/Directory.Build.props: its per-TFM eng/*.props (feature flags, .NET Framework references) aren't
+       needed here and there's none for net472 -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../../'))" />
+
+</Project>
