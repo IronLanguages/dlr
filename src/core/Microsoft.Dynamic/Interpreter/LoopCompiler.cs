@@ -217,6 +217,14 @@ namespace Microsoft.Scripting.Interpreter {
                 if (left.Type != param.Type) {
                     Debug.Assert(left.Type == typeof(object));
 
+                    if (right is ConstantExpression constant) {
+                        // { left.Value = (object)right, right }, with the value boxed once, here, rather than at each assignment
+                        return Expression.Block(
+                            node.Update(left, Expression.Constant(constant.Value, typeof(object))),
+                            right
+                        );
+                    }
+
                     Expression rightVar;
                     if (right.NodeType != ExpressionType.Parameter) {
                         // { left.Value = (object)(rightVar = right), rightVar }
