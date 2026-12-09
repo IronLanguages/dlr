@@ -168,6 +168,24 @@ namespace Microsoft.Dynamic.Test {
             Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(1m), Is.EqualTo(lambda.Compile()(1m)));
         }
 
+        public enum LongEnum : long { None }
+
+        [TestCase(typeof(DayOfWeek))]
+        [TestCase(typeof(LongEnum))]
+        public void DefaultEnumTest(Type type) {
+            var local = Expression.Variable(type, "local");
+
+            foreach (Expression body in new Expression[] {
+                Expression.Default(type),
+                // uninitialized variables
+                Expression.Block(new[] { local }, local),
+                Expression.Block(new[] { local }, Expression.Invoke(Expression.Lambda(local))),
+            }) {
+                // boxed to observe the type of the value
+                AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Convert(body, typeof(object))), [[]]);
+            }
+        }
+
         public class TestGc {
             static int cnt = 0;
 
