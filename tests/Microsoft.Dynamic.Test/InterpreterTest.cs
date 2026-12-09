@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Dynamic;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -617,6 +618,23 @@ namespace Microsoft.Dynamic.Test {
             foreach (int rank in new[] { 1, 2 }) {
                 var newArray = Expression.NewArrayBounds(typeof(int), Enumerable.Repeat<Expression>(bound, rank));
                 AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Property(newArray, nameof(Array.Length)), bound), argSets);
+            }
+        }
+
+        // From dotnet/runtime's BinaryOperationTests.BinaryCallSiteBinder_DynamicExpression (System.Linq.Expressions tests)
+        [Test]
+        public void DynamicExpressionTest() {
+            var expression = Expression.Dynamic(new AddInt32Binder(), typeof(object), Expression.Constant(40, typeof(object)), Expression.Constant(2, typeof(object)));
+            AssertInterpretedMatchesCompiled(Expression.Lambda(expression), [[]]);
+        }
+
+        private class AddInt32Binder : BinaryOperationBinder {
+            public AddInt32Binder() : base(ExpressionType.Add) { }
+
+            public override DynamicMetaObject FallbackBinaryOperation(DynamicMetaObject target, DynamicMetaObject arg, DynamicMetaObject errorSuggestion) {
+                return new DynamicMetaObject(
+                    Expression.Convert(Expression.Add(Expression.Convert(target.Expression, typeof(int)), Expression.Convert(arg.Expression, typeof(int))), typeof(object)),
+                    BindingRestrictions.GetTypeRestriction(target.Expression, typeof(int)).Merge(BindingRestrictions.GetTypeRestriction(arg.Expression, typeof(int))));
             }
         }
 
