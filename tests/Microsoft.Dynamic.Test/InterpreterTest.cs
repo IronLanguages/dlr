@@ -579,6 +579,38 @@ namespace Microsoft.Dynamic.Test {
             Assert.That(interpretedList, Is.EqualTo(compiledList));
         }
 
+        [TestCase(typeof(sbyte))]
+        [TestCase(typeof(byte))]
+        [TestCase(typeof(short))]
+        [TestCase(typeof(ushort))]
+        [TestCase(typeof(int))]
+        [TestCase(typeof(uint))]
+        [TestCase(typeof(long))]
+        [TestCase(typeof(ulong))]
+        [TestCase(typeof(byte?))]
+        [TestCase(typeof(int?))]
+        [TestCase(typeof(long?))]
+        [TestCase(typeof(ulong?))]
+        public void NewArrayBoundsTest(Type boundType) {
+            // the bounds can be of any integer type, nullable or not
+            Type underlyingType = Nullable.GetUnderlyingType(boundType) ?? boundType;
+            var argSets = new List<object[]>();
+            foreach (long value in new[] { 0, 3, -1, int.MaxValue + 1L }) {
+                try {
+                    argSets.Add([Convert.ChangeType(value, underlyingType)]);
+                } catch (OverflowException) { }
+            }
+            if (underlyingType != boundType) {
+                argSets.Add([null]);
+            }
+
+            var bound = Expression.Parameter(boundType, "bound");
+            foreach (int rank in new[] { 1, 2 }) {
+                var newArray = Expression.NewArrayBounds(typeof(int), Enumerable.Repeat<Expression>(bound, rank));
+                AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Property(newArray, nameof(Array.Length)), bound), argSets);
+            }
+        }
+
         private static readonly Type[] PrimitiveTypes = {
             typeof(bool), typeof(char), typeof(sbyte), typeof(byte), typeof(short), typeof(ushort),
             typeof(int), typeof(uint), typeof(long), typeof(ulong), typeof(float), typeof(double),
