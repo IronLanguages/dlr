@@ -1513,6 +1513,9 @@ namespace Microsoft.Scripting.Interpreter {
                     }
                 } else {
                     Compile(node.Expression!); // instance fields have an instance
+                    // TODO: the instance can be a Nullable<T>, whose fields are private. Compiled code reads them through
+                    // the address of the struct, so a null T? gives their default values, and the interpreter cannot access
+                    // them at all. The same applies to storing into a field (see StoreFieldInstruction).
                     Instructions.EmitLoadField(fi);
                 }
                 return;
@@ -1526,7 +1529,8 @@ namespace Microsoft.Scripting.Interpreter {
                     // a null T? is a null reference, which can't be used to invoke members of Nullable<T>
                     if (TypeUtils.IsNullableType(node.Expression.Type)) {
                         if (pi.Name == "HasValue") {
-                            Instructions.EmitNullableHasValue();
+                            // a non-null T? is a boxed T
+                            Instructions.EmitTypeIs(TypeUtils.GetNonNullableType(node.Expression.Type));
                         } else {
                             Debug.Assert(pi.Name == "Value");
                             Instructions.EmitRequireNullableValue();

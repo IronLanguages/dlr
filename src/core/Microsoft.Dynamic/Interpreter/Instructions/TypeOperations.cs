@@ -150,21 +150,6 @@ namespace Microsoft.Scripting.Interpreter {
         }
     }
 
-    internal sealed class NullableHasValueInstruction : Instruction {
-        public static readonly NullableHasValueInstruction Instance = new();
-
-        public override int ConsumedStack => 1;
-        public override int ProducedStack => 1;
-
-        private NullableHasValueInstruction() {
-        }
-
-        public override int Run(InterpretedFrame frame) {
-            frame.Push(frame.Pop() is not null);
-            return +1;
-        }
-    }
-
     internal sealed class RequireNullableValueInstruction : Instruction {
         public static readonly RequireNullableValueInstruction Instance = new();
 
