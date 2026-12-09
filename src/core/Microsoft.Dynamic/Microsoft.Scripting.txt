@@ -213,6 +213,18 @@ NoArgumentsBeingParsed=No arguments are being parsed.
 ## ExceptionType=Microsoft.Scripting.Hosting.Shell.InvalidOptionException
 ArgumentExpected=Argument expected for the {0} option.
 
+## ExceptionType=Microsoft.Scripting.Hosting.Shell.InvalidOptionException
+InvalidOptionValue='{1}' is not a valid value for option '{0}'
+
+## ExceptionType=Microsoft.Scripting.Hosting.Shell.InvalidOptionException
+ArgumentMustBeDarkOrLight=Argument for {0} option must be "dark" or "light".
+
+## ExceptionType=Microsoft.Scripting.Hosting.Shell.InvalidOptionException
+ArgumentMustBeInteger=The argument for the {0} option must be an integer.
+
+## ExceptionType=Microsoft.Scripting.Hosting.Shell.InvalidOptionException
+UnknownLanguageId=Unknown language id '{0}'.
+
 OptionsHaveNoRemainingArgs=The options to copy have no remaining arguments.
 
 ## ExceptionType=InvalidOperationException
@@ -262,4 +274,10 @@ RemoteRuntimeProcessDisposed=The remote runtime process has been disposed.
 
 ## ExceptionType=InvalidOperationException
 NoRemoteConsoleHost=No remote console host is running.
+
+## ExceptionType=InvalidOperationException
+ConsoleThreadAlreadyRunning=Console thread is already running.
+
+# RemoteRuntimeStartupException is defined only with FEATURE_REMOTING
+RemoteRuntimeTerminatedDuringStartup=Remote runtime terminated during startup with exitcode {0}
 

@@ -58,7 +58,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
                             }
                         }
                         if (provider is null) {
-                            throw new InvalidOptionException($"Unknown language id '{value}'.");
+                            throw Error.UnknownLanguageId(value);
                         }
 
                         Options.LanguageProvider = provider;

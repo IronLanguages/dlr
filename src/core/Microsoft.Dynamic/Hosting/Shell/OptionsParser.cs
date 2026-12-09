@@ -127,7 +127,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         protected static Exception InvalidOptionValue(string option, string value) {
-            return new InvalidOptionException($"'{value}' is not a valid value for option '{option}'");
+            return Error.InvalidOptionValue(option, value);
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Performance", "CA1814:PreferJaggedArraysOverMultidimensional")] // TODO: fix
@@ -246,7 +246,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
                         "dark" => true,
                         "light" => false,
                         null => null,
-                        _ => throw new InvalidOptionException($"Argument for -X:{arg} option must be \"dark\" or \"light\".")
+                        _ => throw Error.ArgumentMustBeDarkOrLight("-X:" + arg)
                     };
                     break;
 
@@ -294,7 +294,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
                 case "CompilationThreshold":
                     int threshold;
                     if (!int.TryParse(val, out threshold)) {
-                        throw new InvalidOptionException($"The argument for the -X:{arg} option must be an integer.");
+                        throw Error.ArgumentMustBeInteger("-X:" + arg);
                     }
                     LanguageSetup.Options["CompilationThreshold"] = threshold;
                     break;

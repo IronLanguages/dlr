@@ -697,6 +697,34 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
+        /// A string like  "'{1}' is not a valid value for option '{0}'"
+        /// </summary>
+        internal static string InvalidOptionValue(object p0, object p1) {
+            return FormatString("'{1}' is not a valid value for option '{0}'", p0, p1);
+        }
+
+        /// <summary>
+        /// A string like  "Argument for {0} option must be "dark" or "light"."
+        /// </summary>
+        internal static string ArgumentMustBeDarkOrLight(object p0) {
+            return FormatString("Argument for {0} option must be \"dark\" or \"light\".", p0);
+        }
+
+        /// <summary>
+        /// A string like  "The argument for the {0} option must be an integer."
+        /// </summary>
+        internal static string ArgumentMustBeInteger(object p0) {
+            return FormatString("The argument for the {0} option must be an integer.", p0);
+        }
+
+        /// <summary>
+        /// A string like  "Unknown language id '{0}'."
+        /// </summary>
+        internal static string UnknownLanguageId(object p0) {
+            return FormatString("Unknown language id '{0}'.", p0);
+        }
+
+        /// <summary>
         /// A string like  "The options to copy have no remaining arguments."
         /// </summary>
         internal static string OptionsHaveNoRemainingArgs {
@@ -845,6 +873,22 @@ namespace Microsoft.Scripting {
             get {
                 return "No remote console host is running.";
             }
+        }
+
+        /// <summary>
+        /// A string like  "Console thread is already running."
+        /// </summary>
+        internal static string ConsoleThreadAlreadyRunning {
+            get {
+                return "Console thread is already running.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "Remote runtime terminated during startup with exitcode {0}"
+        /// </summary>
+        internal static string RemoteRuntimeTerminatedDuringStartup(object p0) {
+            return FormatString("Remote runtime terminated during startup with exitcode {0}", p0);
         }
 
     }
@@ -1246,6 +1290,34 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
+        /// Microsoft.Scripting.Hosting.Shell.InvalidOptionException with message like "'{1}' is not a valid value for option '{0}'"
+        /// </summary>
+        internal static Exception InvalidOptionValue(object p0, object p1) {
+            return new Microsoft.Scripting.Hosting.Shell.InvalidOptionException(Strings.InvalidOptionValue(p0, p1));
+        }
+
+        /// <summary>
+        /// Microsoft.Scripting.Hosting.Shell.InvalidOptionException with message like "Argument for {0} option must be "dark" or "light"."
+        /// </summary>
+        internal static Exception ArgumentMustBeDarkOrLight(object p0) {
+            return new Microsoft.Scripting.Hosting.Shell.InvalidOptionException(Strings.ArgumentMustBeDarkOrLight(p0));
+        }
+
+        /// <summary>
+        /// Microsoft.Scripting.Hosting.Shell.InvalidOptionException with message like "The argument for the {0} option must be an integer."
+        /// </summary>
+        internal static Exception ArgumentMustBeInteger(object p0) {
+            return new Microsoft.Scripting.Hosting.Shell.InvalidOptionException(Strings.ArgumentMustBeInteger(p0));
+        }
+
+        /// <summary>
+        /// Microsoft.Scripting.Hosting.Shell.InvalidOptionException with message like "Unknown language id '{0}'."
+        /// </summary>
+        internal static Exception UnknownLanguageId(object p0) {
+            return new Microsoft.Scripting.Hosting.Shell.InvalidOptionException(Strings.UnknownLanguageId(p0));
+        }
+
+        /// <summary>
         /// InvalidOperationException with message like "The command line is not running."
         /// </summary>
         internal static Exception CommandLineNotRunning() {
@@ -1355,6 +1427,13 @@ namespace Microsoft.Scripting {
         /// </summary>
         internal static Exception NoRemoteConsoleHost() {
             return new InvalidOperationException(Strings.NoRemoteConsoleHost);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "Console thread is already running."
+        /// </summary>
+        internal static Exception ConsoleThreadAlreadyRunning() {
+            return new InvalidOperationException(Strings.ConsoleThreadAlreadyRunning);
         }
 
     }
