@@ -452,7 +452,9 @@ namespace Microsoft.Scripting.Interpreter {
 
             if (member.Member is PropertyInfo pi) {
                 var method = pi.GetSetMethod(true)!; // Expression.Assign requires a writable property
-                Compile(member.Expression ?? throw new NotImplementedException("Assignment to a static property"));
+                if (member.Expression is not null) {
+                    Compile(member.Expression);
+                }
                 Compile(node.Right);
 
                 int start = Instructions.Count;
