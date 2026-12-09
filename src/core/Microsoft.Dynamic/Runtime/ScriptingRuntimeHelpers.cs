@@ -96,6 +96,11 @@ namespace Microsoft.Scripting.Runtime {
         }
 
         internal static object? GetPrimitiveDefaultValue(Type type) {
+            // the type code of an enum is the one of its underlying type
+            if (type.IsEnum) {
+                return Enum.ToObject(type, 0);
+            }
+
             switch (type.GetTypeCode()) {
                 case TypeCode.Boolean: return ScriptingRuntimeHelpers.False;
                 case TypeCode.SByte: return default(SByte);

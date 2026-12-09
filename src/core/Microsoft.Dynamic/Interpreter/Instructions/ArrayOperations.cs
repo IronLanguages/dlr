@@ -7,6 +7,22 @@
 using System;
 
 namespace Microsoft.Scripting.Interpreter {
+    internal sealed class ArrayLengthInstruction : Instruction {
+        public static readonly ArrayLengthInstruction Instance = new();
+
+        private ArrayLengthInstruction() { }
+
+        public override int ConsumedStack => 1;
+        public override int ProducedStack => 1;
+        public override string InstructionName => "ArrayLength";
+
+        public override int Run(InterpretedFrame frame) {
+            var array = (Array)frame.Pop()!; // null throws NullReferenceException below, like the compiled code
+            frame.Push(array.Length);
+            return +1;
+        }
+    }
+
     public sealed class NewArrayInitInstruction<TElement> : Instruction {
         private readonly int _elementCount;
 
@@ -34,8 +50,8 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {
-            int length = (int)frame.Pop()!; // the length is an int
-            frame.Push(new TElement[length]);
+            int length = ConvertHelper.ToInt32NoNull(frame.Pop());
+            frame.Push(new TElement[length]); // a negative length throws OverflowException, like the compiled code
             return +1;
         }
     }
@@ -55,12 +71,25 @@ namespace Microsoft.Scripting.Interpreter {
         public override int Run(InterpretedFrame frame) {
             var lengths = new int[_rank];
             for (int i = _rank - 1; i >= 0; i--) {
-                lengths[i] = (int)frame.Pop()!; // the lengths are ints
+                int length = ConvertHelper.ToInt32NoNull(frame.Pop());
+                if (length < 0) {
+                    // like the compiled code; Array.CreateInstance would throw ArgumentOutOfRangeException
+                    throw new OverflowException();
+                }
+                lengths[i] = length;
             }
             var array = Array.CreateInstance(_elementType, lengths);
             frame.Push(array);
             return +1;
         }
+    }
+
+    // From dotnet/runtime's System.Linq.Expressions.Interpreter.ConvertHelper. NewArrayBounds accepts bounds of any
+    // integer type, nullable or not: like the compiled code, convert with an overflow check, and throw
+    // InvalidOperationException for a null bound.
+    internal static class ConvertHelper {
+        public static int ToInt32NoNull(object? val)
+            => val is null ? (int)(int?)val! : Convert.ToInt32(val);
     }
 
     public sealed class GetArrayItemInstruction<TElement> : Instruction {
