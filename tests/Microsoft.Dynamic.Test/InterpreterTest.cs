@@ -430,6 +430,27 @@ namespace Microsoft.Dynamic.Test {
         }
 
         [Test]
+        public void LoopBodyWithoutBlockTest() {
+            // the loop body reads and writes a variable of the lambda outside of any block
+            var i = Expression.Variable(typeof(int), "i");
+            var done = Expression.Label("done");
+            var lambda = Expression.Lambda<Func<int>>(
+                Expression.Block(new[] { i },
+                    Expression.Loop(
+                        Expression.IfThenElse(Expression.LessThan(i, Expression.Constant(100)),
+                            Expression.PreIncrementAssign(i),
+                            Expression.Break(done)
+                        ), done),
+                    i
+                ));
+
+            // with a threshold of 1, the loop is compiled synchronously at its second iteration
+            foreach (int threshold in new[] { 1, int.MaxValue }) {
+                Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda, threshold)(), Is.EqualTo(lambda.Compile()()));
+            }
+        }
+
+        [Test]
         public void UnboxingKeepsTheBoxTest() {
             // IronPython relies on this, e.g. to advance an enumerator which is a value type
             var obj = Expression.Parameter(typeof(object), "obj");
