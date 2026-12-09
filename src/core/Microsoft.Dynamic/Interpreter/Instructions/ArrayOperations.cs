@@ -14,6 +14,7 @@ namespace Microsoft.Scripting.Interpreter {
 
         public override int ConsumedStack => 1;
         public override int ProducedStack => 1;
+        public override string InstructionName => "ArrayLength";
 
         public override int Run(InterpretedFrame frame) {
             var array = (Array)frame.Pop()!; // null throws NullReferenceException below, like the compiled code
