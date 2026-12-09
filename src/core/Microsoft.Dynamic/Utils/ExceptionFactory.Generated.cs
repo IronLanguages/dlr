@@ -680,6 +680,69 @@ namespace Microsoft.Scripting {
             return FormatString("Non-verifiable assembly generated: {0}:\nAssembly preserved as {1}\nError text:\n{2}\n", p0, p1, p2);
         }
 
+        /// <summary>
+        /// A string like  "No arguments are being parsed."
+        /// </summary>
+        internal static string NoArgumentsBeingParsed {
+            get {
+                return "No arguments are being parsed.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The command line is not running."
+        /// </summary>
+        internal static string CommandLineNotRunning {
+            get {
+                return "The command line is not running.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The command line has not been created."
+        /// </summary>
+        internal static string NoCommandLine {
+            get {
+                return "The command line has not been created.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The engine does not provide exception operations."
+        /// </summary>
+        internal static string NoExceptionOperations {
+            get {
+                return "The engine does not provide exception operations.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The console host does not specify a language provider."
+        /// </summary>
+        internal static string NoLanguageProvider {
+            get {
+                return "The console host does not specify a language provider.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "No language specified."
+        /// </summary>
+        internal static string NoLanguageSpecified {
+            get {
+                return "No language specified.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The remote runtime has not been started."
+        /// </summary>
+        internal static string RemoteRuntimeNotStarted {
+            get {
+                return "The remote runtime has not been started.";
+            }
+        }
+
     }
     /// <summary>
     ///    Strongly-typed and parameterized exception factory.
@@ -1062,6 +1125,55 @@ namespace Microsoft.Scripting {
         /// </summary>
         internal static Exception VerificationException(object p0, object p1, object p2) {
             return new System.Security.VerificationException(Strings.VerificationException(p0, p1, p2));
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "No arguments are being parsed."
+        /// </summary>
+        internal static Exception NoArgumentsBeingParsed() {
+            return new InvalidOperationException(Strings.NoArgumentsBeingParsed);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The command line is not running."
+        /// </summary>
+        internal static Exception CommandLineNotRunning() {
+            return new InvalidOperationException(Strings.CommandLineNotRunning);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The command line has not been created."
+        /// </summary>
+        internal static Exception NoCommandLine() {
+            return new InvalidOperationException(Strings.NoCommandLine);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The engine does not provide exception operations."
+        /// </summary>
+        internal static Exception NoExceptionOperations() {
+            return new InvalidOperationException(Strings.NoExceptionOperations);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The console host does not specify a language provider."
+        /// </summary>
+        internal static Exception NoLanguageProvider() {
+            return new InvalidOperationException(Strings.NoLanguageProvider);
+        }
+
+        /// <summary>
+        /// Microsoft.Scripting.Hosting.Shell.InvalidOptionException with message like "No language specified."
+        /// </summary>
+        internal static Exception NoLanguageSpecified() {
+            return new Microsoft.Scripting.Hosting.Shell.InvalidOptionException(Strings.NoLanguageSpecified);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The remote runtime has not been started."
+        /// </summary>
+        internal static Exception RemoteRuntimeNotStarted() {
+            return new InvalidOperationException(Strings.RemoteRuntimeNotStarted);
         }
 
     }

@@ -205,3 +205,26 @@ IllegalNew_GenericParams=Cannot create instance of {0} because it contains gener
 ## ExceptionType=System.Security.VerificationException
 VerificationException=Non-verifiable assembly generated: {0}:\nAssembly preserved as {1}\nError text:\n{2}\n
 
+# Hosting shell
+
+## ExceptionType=InvalidOperationException
+NoArgumentsBeingParsed=No arguments are being parsed.
+
+## ExceptionType=InvalidOperationException
+CommandLineNotRunning=The command line is not running.
+
+## ExceptionType=InvalidOperationException
+NoCommandLine=The command line has not been created.
+
+## ExceptionType=InvalidOperationException
+NoExceptionOperations=The engine does not provide exception operations.
+
+## ExceptionType=InvalidOperationException
+NoLanguageProvider=The console host does not specify a language provider.
+
+## ExceptionType=Microsoft.Scripting.Hosting.Shell.InvalidOptionException
+NoLanguageSpecified=No language specified.
+
+## ExceptionType=InvalidOperationException
+RemoteRuntimeNotStarted=The remote runtime has not been started.
+

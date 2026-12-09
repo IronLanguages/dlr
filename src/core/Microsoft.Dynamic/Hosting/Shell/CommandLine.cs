@@ -28,9 +28,9 @@ namespace Microsoft.Scripting.Hosting.Shell {
         private int? _terminatingExitCode;
         private int _exitCode = 1;
 
-        protected IConsole Console { get { return _console ?? throw NotRunning(); } }
-        protected ConsoleOptions Options { get { return _options ?? throw NotRunning(); } }
-        protected ScriptEngine Engine { get { return _engine ?? throw NotRunning(); } }
+        protected IConsole Console { get { return _console ?? throw Error.CommandLineNotRunning(); } }
+        protected ConsoleOptions Options { get { return _options ?? throw Error.CommandLineNotRunning(); } }
+        protected ScriptEngine Engine { get { return _engine ?? throw Error.CommandLineNotRunning(); } }
         public ScriptScope? ScriptScope { get { return _scope; } protected set { _scope = value; } }
         public int ExitCode { get { return _exitCode; } protected set { _exitCode = value; } }
 
@@ -59,14 +59,6 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         private ScriptScope CurrentScope { get { return _scope ?? throw new InvalidOperationException("The command line has no scope."); } }
-
-        private static InvalidOperationException NotRunning() {
-            return new InvalidOperationException("The command line is not running.");
-        }
-
-        internal static InvalidOperationException NoExceptionOperations() {
-            return new InvalidOperationException("The engine does not provide exception operations.");
-        }
 
         protected virtual string Prompt { get { return ">>> "; } }
         public virtual string PromptContinuation { get { return "... "; } }
@@ -268,7 +260,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         protected virtual void UnhandledException(Exception e) {
-            ExceptionOperations exceptionOperations = Engine.GetService<ExceptionOperations>() ?? throw NoExceptionOperations();
+            ExceptionOperations exceptionOperations = Engine.GetService<ExceptionOperations>() ?? throw Error.NoExceptionOperations();
             Console.WriteLine(exceptionOperations.FormatException(e), Style.Error);
         }
 

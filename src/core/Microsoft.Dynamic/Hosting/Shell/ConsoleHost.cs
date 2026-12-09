@@ -44,18 +44,6 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
         private ConsoleHostOptionsParser HostOptionsParser { get { return _optionsParser ?? throw new InvalidOperationException("The console host has not been started."); } }
 
-        private static InvalidOperationException NoLanguageProvider() {
-            return new InvalidOperationException("The console host does not specify a language provider.");
-        }
-
-        internal static InvalidOperationException NoCommandLine() {
-            return new InvalidOperationException("The command line has not been created.");
-        }
-
-        private static InvalidOptionException NoLanguageSpecified() {
-            return new InvalidOptionException("No language specified.");
-        }
-
         /// <summary>
         /// Console Host entry-point .exe name.
         /// </summary>
@@ -77,7 +65,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         protected virtual ScriptRuntimeSetup CreateRuntimeSetup() {
             var setup = ScriptRuntimeSetup.ReadConfiguration();
 
-            Type providerType = Provider ?? throw NoLanguageProvider();
+            Type providerType = Provider ?? throw Error.NoLanguageProvider();
             string? provider = providerType.AssemblyQualifiedName;
 
             if (!setup.LanguageSetups.Any(s => s.TypeName == provider)) {
@@ -109,7 +97,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             }
             
             if (Options.HasLanguageProvider) {
-                return Options.LanguageProvider ?? throw NoLanguageSpecified();
+                return Options.LanguageProvider ?? throw Error.NoLanguageSpecified();
             }
 
             if (Options.RunFile is not null) {
@@ -121,7 +109,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
                 }
             }
 
-            throw NoLanguageSpecified();
+            throw Error.NoLanguageSpecified();
         }
 
         protected virtual CommandLine CreateCommandLine() {
@@ -158,7 +146,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         /// <param name="exitCode">The caller can specify the exitCode corresponding to the event triggering
         /// the termination. This will be returned from CommandLine.Run</param>
         public virtual void Terminate(int exitCode) {
-            (_commandLine ?? throw NoCommandLine()).Terminate(exitCode);
+            (_commandLine ?? throw Error.NoCommandLine()).Terminate(exitCode);
         }
 
         /// <summary>
@@ -189,7 +177,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             }
             if (languageSetup is null) {
                 // the language doesn't have a setup -> create a default one:
-                Type providerType = Provider ?? throw NoLanguageProvider();
+                Type providerType = Provider ?? throw Error.NoLanguageProvider();
                 languageSetup = new LanguageSetup(provider, providerType.Name); // provider is the AssemblyQualifiedName of providerType
                 runtimeSetup.LanguageSetups.Add(languageSetup);
             }
@@ -455,7 +443,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             Console.Error.Write("Unhandled exception");
             Console.Error.WriteLine(':');
 
-            ExceptionOperations es = engine.GetService<ExceptionOperations>() ?? throw CommandLine.NoExceptionOperations();
+            ExceptionOperations es = engine.GetService<ExceptionOperations>() ?? throw Error.NoExceptionOperations();
             Console.Error.WriteLine(es.FormatException(e));
         }
 
