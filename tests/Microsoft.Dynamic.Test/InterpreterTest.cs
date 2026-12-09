@@ -875,6 +875,69 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
+        [Test]
+        public void CapturedCatchVariableTest() {
+            var ex = Expression.Variable(typeof(Exception), "ex");
+            var message = Expression.Property(ex, nameof(Exception.Message));
+            var getMessage = Expression.Lambda<Func<string>>(message);
+            var replace = Expression.Lambda<Action>(Expression.Assign(ex, Expression.Constant(new Exception("replaced"))));
+            var captured = Expression.Variable(typeof(Func<string>), "captured");
+
+            Expression Catch(string thrown, params Expression[] handler) => Expression.TryCatch(
+                Expression.Throw(Expression.Constant(new Exception(thrown)), typeof(string)),
+                Expression.Catch(ex, Expression.Block(handler))
+            );
+
+            foreach (Expression body in new Expression[] {
+                // read by the nested lambda
+                Catch("thrown", Expression.Invoke(getMessage)),
+                // assigned by the nested lambda
+                Catch("thrown", Expression.Invoke(replace), message),
+                // assigned after the nested lambda is created
+                Catch("thrown",
+                    Expression.Assign(captured, getMessage),
+                    Expression.Assign(ex, Expression.Constant(new Exception("replaced"))),
+                    Expression.Invoke(captured)
+                ),
+                // each execution of the handler has its own variable
+                Expression.Block(
+                    Expression.Assign(captured, Expression.Lambda<Func<string>>(Catch("first", Expression.Assign(captured, getMessage), message))),
+                    Expression.Invoke(captured),
+                    Expression.Invoke(captured)
+                ),
+            }) {
+                AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Block(new[] { captured }, body)), [[]]);
+            }
+        }
+
+        [Test]
+        public void CapturedCatchVariableInLoopTest() {
+            // each execution of the handler has its own variable
+            var i = Expression.Variable(typeof(int), "i");
+            var ex = Expression.Variable(typeof(Exception), "ex");
+            var messages = Expression.Variable(typeof(List<Func<string>>), "messages");
+            var done = Expression.Label("done");
+
+            var lambda = Expression.Lambda<Func<List<Func<string>>>>(Expression.Block(new[] { i, messages },
+                Expression.Assign(messages, Expression.New(typeof(List<Func<string>>))),
+                Expression.Loop(Expression.Block(
+                    Expression.IfThen(Expression.Equal(i, Expression.Constant(3)), Expression.Break(done)),
+                    Expression.TryCatch(
+                        Expression.Throw(Expression.New(
+                            typeof(Exception).GetConstructor(new[] { typeof(string) }),
+                            Expression.Call(i, nameof(int.ToString), null))),
+                        Expression.Catch(ex, Expression.Call(messages, nameof(List<Func<string>>.Add), null,
+                            Expression.Lambda<Func<string>>(Expression.Property(ex, nameof(Exception.Message)))))
+                    ),
+                    Expression.PreIncrementAssign(i)
+                ), done),
+                messages
+            ));
+
+            var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda, int.MaxValue);
+            Assert.That(interpreted().Select(f => f()), Is.EqualTo(lambda.Compile()().Select(f => f())));
+        }
+
         // The lambda returns the log the body appends to, unless an exception escapes.
         private static void AssertOutcome(string expected, Func<ParameterExpression, Expression> body) {
             var log = Expression.Variable(typeof(string), "log");
