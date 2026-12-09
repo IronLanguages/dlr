@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using MSAst = System.Linq.Expressions;
 
 using System.Collections.Generic;
@@ -12,18 +14,18 @@ namespace Microsoft.Scripting.Debugging {
     /// </summary>
     internal sealed class LambdaWalker : MSAst.ExpressionVisitor {
         private readonly List<MSAst.ParameterExpression> _locals;
-        private readonly Dictionary<MSAst.ParameterExpression, object> _strongBoxedLocals;
+        private readonly Dictionary<MSAst.ParameterExpression, object?> _strongBoxedLocals;
 
         internal LambdaWalker() {
             _locals = new List<MSAst.ParameterExpression>();
-            _strongBoxedLocals = new Dictionary<MSAst.ParameterExpression, object>();
+            _strongBoxedLocals = new Dictionary<MSAst.ParameterExpression, object?>();
         }
 
         internal List<MSAst.ParameterExpression> Locals {
             get { return _locals; }
         }
 
-        internal Dictionary<MSAst.ParameterExpression, object> StrongBoxedLocals {
+        internal Dictionary<MSAst.ParameterExpression, object?> StrongBoxedLocals {
             get { return _strongBoxedLocals; }
         }
 

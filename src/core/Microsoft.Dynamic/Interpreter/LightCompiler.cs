@@ -452,7 +452,9 @@ namespace Microsoft.Scripting.Interpreter {
 
             if (member.Member is PropertyInfo pi) {
                 var method = pi.GetSetMethod(true)!; // Expression.Assign requires a writable property
-                Compile(member.Expression ?? throw new NotImplementedException("Assignment to a static property"));
+                if (member.Expression is not null) {
+                    Compile(member.Expression);
+                }
                 Compile(node.Right);
 
                 int start = Instructions.Count;
@@ -819,6 +821,10 @@ namespace Microsoft.Scripting.Interpreter {
                         return;
                     case ExpressionType.TypeAs:
                         CompileTypeAsExpression(node);
+                        return;
+                    case ExpressionType.ArrayLength:
+                        Compile(node.Operand);
+                        Instructions.EmitArrayLength();
                         return;
                     default:
                         throw new NotImplementedException(node.NodeType.ToString());
@@ -1321,6 +1327,8 @@ namespace Microsoft.Scripting.Interpreter {
                     int handlerLabel = Instructions.MarkRuntimeLabel();
                     int handlerStart = Instructions.Count;
 
+                    // creates the box of a variable captured by a nested lambda, a new one on each execution
+                    Instructions.EmitInitializeLocal(local.Index, parameter.Type);
                     CompileSetVariable(parameter, true);
                     Compile(handler.Body, !hasValue);
 
