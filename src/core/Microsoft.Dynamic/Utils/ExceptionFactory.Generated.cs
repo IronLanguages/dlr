@@ -690,11 +690,54 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
+        /// A string like  "Argument expected for the {0} option."
+        /// </summary>
+        internal static string ArgumentExpected(object p0) {
+            return FormatString("Argument expected for the {0} option.", p0);
+        }
+
+        /// <summary>
+        /// A string like  "The options to copy have no remaining arguments."
+        /// </summary>
+        internal static string OptionsHaveNoRemainingArgs {
+            get {
+                return "The options to copy have no remaining arguments.";
+            }
+        }
+
+        /// <summary>
         /// A string like  "The command line is not running."
         /// </summary>
         internal static string CommandLineNotRunning {
             get {
                 return "The command line is not running.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The command line has not been initialized."
+        /// </summary>
+        internal static string CommandLineNotInitialized {
+            get {
+                return "The command line has not been initialized.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The command line has no scope."
+        /// </summary>
+        internal static string CommandLineHasNoScope {
+            get {
+                return "The command line has no scope.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The command could not be compiled."
+        /// </summary>
+        internal static string CommandCouldNotBeCompiled {
+            get {
+                return "The command could not be compiled.";
             }
         }
 
@@ -717,12 +760,46 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
+        /// A string like  "The console host has not been started."
+        /// </summary>
+        internal static string ConsoleHostNotStarted {
+            get {
+                return "The console host has not been started.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The console options have not been parsed."
+        /// </summary>
+        internal static string ConsoleOptionsNotParsed {
+            get {
+                return "The console options have not been parsed.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The engine has not been created."
+        /// </summary>
+        internal static string EngineNotCreated {
+            get {
+                return "The engine has not been created.";
+            }
+        }
+
+        /// <summary>
         /// A string like  "The console host does not specify a language provider."
         /// </summary>
         internal static string NoLanguageProvider {
             get {
                 return "The console host does not specify a language provider.";
             }
+        }
+
+        /// <summary>
+        /// A string like  "The language provider type '{0}' has no assembly-qualified name."
+        /// </summary>
+        internal static string NoAssemblyQualifiedName(object p0) {
+            return FormatString("The language provider type '{0}' has no assembly-qualified name.", p0);
         }
 
         /// <summary>
@@ -735,11 +812,38 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
+        /// A string like  "No file to run has been specified."
+        /// </summary>
+        internal static string NoFileToRun {
+            get {
+                return "No file to run has been specified.";
+            }
+        }
+
+        /// <summary>
         /// A string like  "The remote runtime has not been started."
         /// </summary>
         internal static string RemoteRuntimeNotStarted {
             get {
                 return "The remote runtime has not been started.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The remote runtime process has been disposed."
+        /// </summary>
+        internal static string RemoteRuntimeProcessDisposed {
+            get {
+                return "The remote runtime process has been disposed.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "No remote console host is running."
+        /// </summary>
+        internal static string NoRemoteConsoleHost {
+            get {
+                return "No remote console host is running.";
             }
         }
 
@@ -1135,10 +1239,38 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
+        /// Microsoft.Scripting.Hosting.Shell.InvalidOptionException with message like "Argument expected for the {0} option."
+        /// </summary>
+        internal static Exception ArgumentExpected(object p0) {
+            return new Microsoft.Scripting.Hosting.Shell.InvalidOptionException(Strings.ArgumentExpected(p0));
+        }
+
+        /// <summary>
         /// InvalidOperationException with message like "The command line is not running."
         /// </summary>
         internal static Exception CommandLineNotRunning() {
             return new InvalidOperationException(Strings.CommandLineNotRunning);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The command line has not been initialized."
+        /// </summary>
+        internal static Exception CommandLineNotInitialized() {
+            return new InvalidOperationException(Strings.CommandLineNotInitialized);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The command line has no scope."
+        /// </summary>
+        internal static Exception CommandLineHasNoScope() {
+            return new InvalidOperationException(Strings.CommandLineHasNoScope);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The command could not be compiled."
+        /// </summary>
+        internal static Exception CommandCouldNotBeCompiled() {
+            return new InvalidOperationException(Strings.CommandCouldNotBeCompiled);
         }
 
         /// <summary>
@@ -1156,10 +1288,38 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
+        /// InvalidOperationException with message like "The console host has not been started."
+        /// </summary>
+        internal static Exception ConsoleHostNotStarted() {
+            return new InvalidOperationException(Strings.ConsoleHostNotStarted);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The console options have not been parsed."
+        /// </summary>
+        internal static Exception ConsoleOptionsNotParsed() {
+            return new InvalidOperationException(Strings.ConsoleOptionsNotParsed);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The engine has not been created."
+        /// </summary>
+        internal static Exception EngineNotCreated() {
+            return new InvalidOperationException(Strings.EngineNotCreated);
+        }
+
+        /// <summary>
         /// InvalidOperationException with message like "The console host does not specify a language provider."
         /// </summary>
         internal static Exception NoLanguageProvider() {
             return new InvalidOperationException(Strings.NoLanguageProvider);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The language provider type '{0}' has no assembly-qualified name."
+        /// </summary>
+        internal static Exception NoAssemblyQualifiedName(object p0) {
+            return new InvalidOperationException(Strings.NoAssemblyQualifiedName(p0));
         }
 
         /// <summary>
@@ -1170,10 +1330,31 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
+        /// InvalidOperationException with message like "No file to run has been specified."
+        /// </summary>
+        internal static Exception NoFileToRun() {
+            return new InvalidOperationException(Strings.NoFileToRun);
+        }
+
+        /// <summary>
         /// InvalidOperationException with message like "The remote runtime has not been started."
         /// </summary>
         internal static Exception RemoteRuntimeNotStarted() {
             return new InvalidOperationException(Strings.RemoteRuntimeNotStarted);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The remote runtime process has been disposed."
+        /// </summary>
+        internal static Exception RemoteRuntimeProcessDisposed() {
+            return new InvalidOperationException(Strings.RemoteRuntimeProcessDisposed);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "No remote console host is running."
+        /// </summary>
+        internal static Exception NoRemoteConsoleHost() {
+            return new InvalidOperationException(Strings.NoRemoteConsoleHost);
         }
 
     }

@@ -123,7 +123,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
             _remoteOutputReceived.Set();
 
             // Nudge the ConsoleHost to exit the REPL loop
-            Terminate((_remoteRuntimeProcess ?? throw new InvalidOperationException("The remote runtime process has been disposed.")).ExitCode);
+            Terminate((_remoteRuntimeProcess ?? throw Error.RemoteRuntimeProcessDisposed()).ExitCode);
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Security", "CA2109:ReviewVisibleEventHandlers")] // TODO: This is protected only for test code, which could be rewritten to not require this to be protected

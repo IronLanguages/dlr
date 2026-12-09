@@ -124,7 +124,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
         protected void OptionValueRequired(string optionName, [System.Diagnostics.CodeAnalysis.NotNull] string? value) {
             if (value is null) {
-                throw new InvalidOptionException(string.Format(CultureInfo.CurrentCulture, "Argument expected for the {0} option.", optionName));
+                throw Error.ArgumentExpected(optionName);
             }
         }
     }

@@ -42,7 +42,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         protected IConsole? ConsoleIO { get { return _console; } set { _console = value; } }
         protected CommandLine? CommandLine { get { return _commandLine; } }
 
-        private ConsoleHostOptionsParser HostOptionsParser { get { return _optionsParser ?? throw new InvalidOperationException("The console host has not been started."); } }
+        private ConsoleHostOptionsParser HostOptionsParser { get { return _optionsParser ?? throw Error.ConsoleHostNotStarted(); } }
 
         /// <summary>
         /// Console Host entry-point .exe name.
@@ -93,7 +93,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         private string GetLanguageProvider(ScriptRuntimeSetup setup) {
             var providerType = Provider;
             if (providerType is not null) {
-                return providerType.AssemblyQualifiedName ?? throw new InvalidOperationException($"The language provider type '{providerType}' has no assembly-qualified name.");
+                return providerType.AssemblyQualifiedName ?? throw Error.NoAssemblyQualifiedName(providerType);
             }
             
             if (Options.HasLanguageProvider) {
@@ -307,7 +307,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         protected virtual void ExecuteInternal() {
             Debug.Assert(_engine is not null);
             if (_consoleOptions is null) {
-                throw new InvalidOperationException("The console options have not been parsed.");
+                throw Error.ConsoleOptionsNotParsed();
             }
 
             if (_consoleOptions.PrintVersion) {
@@ -355,7 +355,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
             int result = 0;
             try {
-                string runFile = Options.RunFile ?? throw new InvalidOperationException("No file to run has been specified.");
+                string runFile = Options.RunFile ?? throw Error.NoFileToRun();
                 return _engine.CreateScriptSourceFromFile(runFile).ExecuteProgram();
 #if !FEATURE_PROCESS 
             } catch (ExitProcessException e) {
@@ -428,7 +428,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         protected virtual void PrintVersion() {
-            ScriptEngine engine = Engine ?? throw new InvalidOperationException("The engine has not been created.");
+            ScriptEngine engine = Engine ?? throw Error.EngineNotCreated();
             Console.WriteLine("{0} {1} on {2}", engine.Setup.DisplayName, engine.LanguageVersion, GetRuntime());
         }
 

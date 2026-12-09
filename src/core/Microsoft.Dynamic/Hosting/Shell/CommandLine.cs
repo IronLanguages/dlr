@@ -58,7 +58,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             }
         }
 
-        private ScriptScope CurrentScope { get { return _scope ?? throw new InvalidOperationException("The command line has no scope."); } }
+        private ScriptScope CurrentScope { get { return _scope ?? throw Error.CommandLineHasNoScope(); } }
 
         protected virtual string Prompt { get { return ">>> "; } }
         public virtual string PromptContinuation { get { return "... "; } }
@@ -327,8 +327,8 @@ namespace Microsoft.Scripting.Hosting.Shell {
         protected object? ExecuteCommand(ScriptSource source) {
             ErrorListener errorListener = new ErrorSinkProxyListener(ErrorSink);
             CompiledCode compiledCode = source.Compile(Engine.GetCompilerOptions(CurrentScope), errorListener)
-                ?? throw new InvalidOperationException("The command could not be compiled.");
-            ICommandDispatcher commandDispatcher = _commandDispatcher ?? throw new InvalidOperationException("The command line has not been initialized.");
+                ?? throw Error.CommandCouldNotBeCompiled();
+            ICommandDispatcher commandDispatcher = _commandDispatcher ?? throw Error.CommandLineNotInitialized();
             return commandDispatcher.Execute(compiledCode, CurrentScope);
         }
 

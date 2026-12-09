@@ -113,7 +113,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             if (_current < Args.Length)
                 return Args[_current];
 
-            throw new InvalidOptionException($"Argument expected for the {(_current > 0 ? Args[_current - 1] : string.Empty)} option.");
+            throw Error.ArgumentExpected(_current > 0 ? Args[_current - 1] : string.Empty);
         }
 
         protected string PopNextArg() {
@@ -264,7 +264,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
 #if FEATURE_REFEMIT
 
                 case "AssembliesDir":
-                    if (string.IsNullOrEmpty(val)) throw new InvalidOptionException($"Argument expected for the -X:{arg} option.");
+                    if (string.IsNullOrEmpty(val)) throw Error.ArgumentExpected("-X:" + arg);
                     _assembliesDir = val;
                     if (_saveAssemblies) {
                         Snippets.SetSaveAssemblies(true, _assembliesDir);
@@ -309,7 +309,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
 #if FEATURE_REMOTING
                 case Remote.RemoteRuntimeServer.RemoteRuntimeArg:
-                    if (string.IsNullOrEmpty(val)) throw new InvalidOptionException($"Argument expected for the -X:{arg} option.");
+                    if (string.IsNullOrEmpty(val)) throw Error.ArgumentExpected("-X:" + arg);
                     ConsoleOptions.RemoteRuntimeChannel = val;
                     break;
 #endif
