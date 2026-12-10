@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -22,7 +24,7 @@ namespace Microsoft.Scripting.Debugging {
         }
 
         [Obsolete("do not call this method", true)]
-        public static void OnTraceEvent(DebugThread thread, int debugMarker, Exception exception) {
+        public static void OnTraceEvent(DebugThread thread, int debugMarker, Exception? exception) {
             thread.DebugContext.DispatchDebugEvent(thread, debugMarker, exception is not null ? TraceEventKind.Exception : TraceEventKind.TracePoint, exception);
         }
 
@@ -37,7 +39,7 @@ namespace Microsoft.Scripting.Debugging {
         }
 
         [Obsolete("do not call this method", true)]
-        public static void OnFrameExitTraceEvent(DebugThread thread, int debugMarker, object retVal) {
+        public static void OnFrameExitTraceEvent(DebugThread thread, int debugMarker, object? retVal) {
             thread.DebugContext.DispatchDebugEvent(thread, debugMarker, TraceEventKind.FrameExit, retVal);
         }
 
@@ -52,7 +54,7 @@ namespace Microsoft.Scripting.Debugging {
         }
 
         [Obsolete("do not call this method", true)]
-        public static object GeneratorLoopProc(DebugThread thread) {
+        public static object? GeneratorLoopProc(DebugThread thread) {
             return thread.DebugContext.GeneratorLoopProc(thread.GetLeafFrame(), out bool _);
         }
 
@@ -63,7 +65,7 @@ namespace Microsoft.Scripting.Debugging {
 
         [Obsolete("do not call this method", true)]
         public static int GetCurrentSequencePointForGeneratorFrame(DebugFrame frame) {
-            Debug.Assert(frame is not null);
+            Utils.Assert.NotNull(frame);
             Debug.Assert(frame.Generator is not null);
 
             return frame.CurrentLocationCookie;
@@ -79,7 +81,7 @@ namespace Microsoft.Scripting.Debugging {
 
         [Obsolete("do not call this method", true)]
         public static bool IsCurrentLeafFrameRemappingToGenerator(DebugThread thread) {
-            DebugFrame frame = null;
+            DebugFrame? frame = null;
             if (thread.TryGetLeafFrame(ref frame)) {
                 return frame.ForceSwitchToGeneratorLoop;
             }
@@ -94,8 +96,8 @@ namespace Microsoft.Scripting.Debugging {
             object locationSpanMap,
             object scopedVariables,
             object variables,
-            object customPayload) {
-            return DebugContext.CreateFunctionInfo(generatorFactory, name, (DebugSourceSpan[])locationSpanMap, (IList<VariableInfo>[])scopedVariables, (IList<VariableInfo>)variables, customPayload);
+            object? customPayload) {
+            return DebugContext.CreateFunctionInfo(generatorFactory, name, (DebugSourceSpan[])locationSpanMap, (IList<VariableInfo>?[])scopedVariables, (IList<VariableInfo>)variables, customPayload);
         }
 
         [Obsolete("do not call this method", true)]

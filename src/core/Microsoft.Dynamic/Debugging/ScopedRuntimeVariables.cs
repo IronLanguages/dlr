@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
@@ -25,7 +27,7 @@ namespace Microsoft.Scripting.Debugging {
             get { return _variableInfos.Count; }
         }
 
-        public object this[int index] {
+        public object? this[int index] {
             get {
                 Debug.Assert(index < _variableInfos.Count);
                 return _variables[_variableInfos[index].GlobalIndex];

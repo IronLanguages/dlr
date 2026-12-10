@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using MSAst = System.Linq.Expressions;
 
 using System;
@@ -20,29 +22,29 @@ namespace Microsoft.Scripting.Debugging {
     /// </summary>
     internal sealed class DebuggableLambdaBuilder {
         private readonly DebugContext _debugContext;                                    // DebugContext
-        private Dictionary<DebugSourceFile, MSAst.ParameterExpression> _sourceFilesMap; // Map of source file instances to their variable nodes
+        private Dictionary<DebugSourceFile, MSAst.ParameterExpression> _sourceFilesMap = null!; // Map of source file instances to their variable nodes; set by TransformToGeneratorBody
         private readonly DebugLambdaInfo _lambdaInfo;                                   // Labmda info that's passed to us by the compiler
-        private string _alias;                                                          // Lambda alias
+        private string? _alias;                                                         // Lambda alias
         private readonly MSAst.Expression _debugContextExpression;                      // DebugContext Expression
         private readonly MSAst.Expression _globalDebugMode;                             // Global DebugMode expression
-        private MSAst.LabelTarget _generatorLabelTarget;                                // Generator label target
-        private DebugSourceSpan[] _debugMarkerLocationMap;                              // Map of debug markers to source locations
-        private IList<VariableInfo>[] _variableScopeMap;                                // Map of debug markers to source locations
-        private List<MSAst.ParameterExpression> _lambdaVars;                            // List of locals for transformed lambda
-        private List<MSAst.ParameterExpression> _lambdaParams;                          // List of params for transformed lambda
-        private List<MSAst.ParameterExpression> _generatorVars;                         // List of locals for generator lambda
-        private List<MSAst.ParameterExpression> _generatorParams;                       // List of params for generator lambda
-        private MSAst.ParameterExpression _retVal;                                      // Temp variable used to store the labmda's return value.
-        private MSAst.Expression _pushFrame;                                            // Push-frame expression
-        private MSAst.Expression _conditionalPushFrame;                                 // Conditional Push-frame expression
+        private MSAst.LabelTarget _generatorLabelTarget = null!;                        // Generator label target; set by TransformGenerator or TransformToGeneratorBody
+        private DebugSourceSpan[] _debugMarkerLocationMap = null!;                      // Map of debug markers to source locations; set by TransformToGeneratorBody
+        private IList<VariableInfo>?[] _variableScopeMap = null!;                       // Map of debug markers to source locations; set by TransformToGeneratorBody
+        private List<MSAst.ParameterExpression> _lambdaVars = null!;                    // List of locals for transformed lambda; set by Transform
+        private List<MSAst.ParameterExpression> _lambdaParams = null!;                  // List of params for transformed lambda; set by Transform
+        private List<MSAst.ParameterExpression> _generatorVars = null!;                 // List of locals for generator lambda; set by Transform
+        private List<MSAst.ParameterExpression> _generatorParams = null!;               // List of params for generator lambda; set by Transform
+        private MSAst.ParameterExpression? _retVal;                                     // Temp variable used to store the labmda's return value.
+        private MSAst.Expression _pushFrame = null!;                                    // Push-frame expression; set by CreatePushFrameExpression
+        private MSAst.Expression _conditionalPushFrame = null!;                         // Conditional Push-frame expression; set by CreatePushFrameExpression
         private bool _noPushFrameOptimization;                                          // Flag that specifies whether we're performing the push-frame optimization for this lambda
         private readonly List<MSAst.ParameterExpression> _pendingLocals;                // List of original locals
         private readonly List<MSAst.ParameterExpression> _verifiedLocals;               // List of post-transform locals
-        private readonly Dictionary<string, object> _verifiedLocalNames;                // Unique names for locals
+        private readonly Dictionary<string, object?> _verifiedLocalNames;               // Unique names for locals
         private readonly List<VariableInfo> _variableInfos;                             // List of variables that'll be available at runtime
         private readonly Dictionary<MSAst.ParameterExpression, VariableInfo> _pendingToVariableInfosMap;               // Map of original locals to their VariableInfo
         private readonly Dictionary<MSAst.ParameterExpression, MSAst.ParameterExpression> _pendingToVerifiedLocalsMap; // Map of original locals to post-transform locals
-        private MSAst.Expression _functionInfo;                                         // Expression that's used to initialize $funcInfo local
+        private MSAst.Expression _functionInfo = null!;                                 // Expression that's used to initialize $funcInfo local; set by CreateFunctionInfo
         private int _lambdaId;
 
         // Static variable/parameter expressions
@@ -65,7 +67,7 @@ namespace Microsoft.Scripting.Debugging {
 
             // Variables
             _verifiedLocals = new List<MSAst.ParameterExpression>();
-            _verifiedLocalNames = new Dictionary<string, object>();
+            _verifiedLocalNames = new Dictionary<string, object?>();
             _pendingLocals = new List<MSAst.ParameterExpression>();
             _variableInfos = new List<VariableInfo>();
             _pendingToVariableInfosMap = new Dictionary<MSAst.ParameterExpression, VariableInfo>();
@@ -98,7 +100,7 @@ namespace Microsoft.Scripting.Debugging {
 
             _generatorParams.Add(_frame);
 
-            Type returnType = lambda.Type.GetMethod("Invoke").ReturnType;
+            Type returnType = lambda.Type.GetMethod("Invoke")!.ReturnType; // delegate types have an Invoke method
 
             // Create $retVal variable only if the return type isn't void
             if (returnType == typeof(object))
@@ -113,7 +115,7 @@ namespace Microsoft.Scripting.Debugging {
 
             _lambdaVars.Add(_retValFromGeneratorLoop);
 
-            Dictionary<MSAst.ParameterExpression, object> parameters = new Dictionary<MSAst.ParameterExpression, object>();
+            Dictionary<MSAst.ParameterExpression, object?> parameters = new Dictionary<MSAst.ParameterExpression, object?>();
             foreach (MSAst.ParameterExpression parameter in lambda.Parameters) {
                 parameters.Add(parameter, null);
             }
@@ -166,7 +168,7 @@ namespace Microsoft.Scripting.Debugging {
 
             _generatorParams.Add(_frame);
 
-            Dictionary<MSAst.ParameterExpression, object> parameters = new Dictionary<MSAst.ParameterExpression, object>();
+            Dictionary<MSAst.ParameterExpression, object?> parameters = new Dictionary<MSAst.ParameterExpression, object?>();
             foreach (MSAst.ParameterExpression parameter in lambda.Parameters) {
                 parameters.Add(parameter, null);
             }
@@ -199,9 +201,9 @@ namespace Microsoft.Scripting.Debugging {
 
         // Lays out variables exactly in the order they'll be lifted.  Any variables with conflicting names
         // are replaced with new variables.  Strongbox'ed variables are not lifted here.
-        private void LayOutVariables(Dictionary<MSAst.ParameterExpression, object> strongBoxedLocals, Dictionary<MSAst.ParameterExpression, object> parameters) {
+        private void LayOutVariables(Dictionary<MSAst.ParameterExpression, object?> strongBoxedLocals, Dictionary<MSAst.ParameterExpression, object?> parameters) {
 
-            IList<MSAst.ParameterExpression> hiddenVariables = _lambdaInfo.HiddenVariables;
+            IList<MSAst.ParameterExpression>? hiddenVariables = _lambdaInfo.HiddenVariables;
 
             int byrefIndex = 0;
             int strongBoxIndex = 0;
@@ -215,7 +217,7 @@ namespace Microsoft.Scripting.Debugging {
                 }
 
                 // See if there's an alias for the local
-                if (_lambdaInfo.VariableAliases is null || !_lambdaInfo.VariableAliases.TryGetValue(pendingLocal, out string alias)) {
+                if (_lambdaInfo.VariableAliases is null || !_lambdaInfo.VariableAliases.TryGetValue(pendingLocal, out string? alias)) {
                     alias = pendingLocal.Name;
                 }
 
@@ -266,8 +268,8 @@ namespace Microsoft.Scripting.Debugging {
             }
         }
 
-        private void LayoutVariablesForGenerator(Dictionary<MSAst.ParameterExpression, object> parameters) {
-            IList<MSAst.ParameterExpression> hiddenVariables = _lambdaInfo.HiddenVariables;
+        private void LayoutVariablesForGenerator(Dictionary<MSAst.ParameterExpression, object?> parameters) {
+            IList<MSAst.ParameterExpression>? hiddenVariables = _lambdaInfo.HiddenVariables;
             int strongBoxIndex = 0;
 
             for (int i = 0; i < _pendingLocals.Count; i++) {
@@ -275,7 +277,7 @@ namespace Microsoft.Scripting.Debugging {
                 MSAst.ParameterExpression verifiedLocal = pendingLocal;
 
                 // See if there's an alias for the local
-                if (_lambdaInfo.VariableAliases is null || !_lambdaInfo.VariableAliases.TryGetValue(pendingLocal, out string alias)) {
+                if (_lambdaInfo.VariableAliases is null || !_lambdaInfo.VariableAliases.TryGetValue(pendingLocal, out string? alias)) {
                     alias = pendingLocal.Name;
                 }
 
@@ -331,7 +333,7 @@ namespace Microsoft.Scripting.Debugging {
                 Ast.Assign(
                     _thread,
                     AstUtils.SimpleCallHelper(
-                        typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GetCurrentThread)),
+                        typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GetCurrentThread))!,
                         _debugContextExpression
                     )
                 ),
@@ -349,7 +351,7 @@ namespace Microsoft.Scripting.Debugging {
             if (_lambdaInfo.CompilerSupport is not null && _lambdaInfo.CompilerSupport.DoesExpressionNeedReduction(generatorFactoryLambda)) {
                 _functionInfo = _lambdaInfo.CompilerSupport.QueueExpressionForReduction(
                     Ast.Call(
-                        typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.CreateFunctionInfo)),
+                        typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.CreateFunctionInfo))!,
                         generatorFactoryLambda,
                         AstUtils.Constant(_alias),
                         AstUtils.Constant(_debugMarkerLocationMap, typeof(object)),
@@ -362,7 +364,7 @@ namespace Microsoft.Scripting.Debugging {
                 _functionInfo = Ast.Constant(
                     DebugContext.CreateFunctionInfo(
                         generatorFactoryLambda.Compile(),
-                        _alias,
+                        _alias!, // set by Transform
                         _debugMarkerLocationMap,
                         _variableScopeMap,
                         _variableInfos,
@@ -429,7 +431,7 @@ namespace Microsoft.Scripting.Debugging {
             List<MSAst.Expression> tryExpressions = new List<MSAst.Expression>();
             List<MSAst.Expression> finallyExpressions = new List<MSAst.Expression>();
 
-            Type returnType = lambdaType.GetMethod("Invoke").ReturnType;
+            Type returnType = lambdaType.GetMethod("Invoke")!.ReturnType; // delegate types have an Invoke method
             MSAst.LabelTarget returnLabelTarget = Ast.Label(returnType);
 
             // Init $funcInfo
@@ -445,7 +447,7 @@ namespace Microsoft.Scripting.Debugging {
             tryExpressions.Add(
                 Ast.Assign(
                     _traceLocations,
-                    Ast.Call(typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GetTraceLocations)), _funcInfo)
+                    Ast.Call(typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GetTraceLocations))!, _funcInfo)
                 )
             );
 
@@ -464,7 +466,7 @@ namespace Microsoft.Scripting.Debugging {
             }
 
             tryExpressions.Add(Ast.Call(
-                typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.OnFrameEnterTraceEvent)),
+                typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.OnFrameEnterTraceEvent))!,
                 _thread
             ));
 
@@ -476,7 +478,7 @@ namespace Microsoft.Scripting.Debugging {
                     AstUtils.Constant((int)DebugMode.FullyEnabled)
                 ),
                 Ast.Call(
-                    typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.OnFrameExitTraceEvent)),
+                    typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.OnFrameExitTraceEvent))!,
                     _thread,
                     _debugMarker,
                     _retVal is not null ? (MSAst.Expression)Ast.Convert(_retVal, typeof(object)) : Ast.Constant(null)
@@ -499,11 +501,11 @@ namespace Microsoft.Scripting.Debugging {
                 AstUtils.If(
                     // Fire thead-exit event if PopFrame returns true
                     Ast.AndAlso(
-                        Ast.Equal(Ast.Call(typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.PopFrame)), _thread), Ast.Constant(true)),
+                        Ast.Equal(Ast.Call(typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.PopFrame))!, _thread), Ast.Constant(true)),
                         Ast.Equal(_globalDebugMode, AstUtils.Constant((int)DebugMode.FullyEnabled))
                     ),
                     Ast.Call(
-                        typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.OnThreadExitEvent)),
+                        typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.OnThreadExitEvent))!,
                         _thread
                     )
                 )
@@ -545,7 +547,7 @@ namespace Microsoft.Scripting.Debugging {
                                     Ast.NotEqual(_globalDebugMode, AstUtils.Constant((int)DebugMode.Disabled)),
                                     _noPushFrameOptimization ? Ast.Empty() : _conditionalPushFrame,
                                     Ast.Call(
-                                        typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.OnTraceEventUnwind)),
+                                        typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.OnTraceEventUnwind))!,
                                         _thread,
                                         _debugMarker,
                                         caughtException
@@ -571,11 +573,11 @@ namespace Microsoft.Scripting.Debugging {
                     Ast.TryFinally(
                         // Handle ForceToGeneratorLoopException
                         Ast.Block(
-                            returnType != typeof(void) ? Ast.Block(
+                            returnType != typeof(void) ? Ast.Block( // so TransformLambda has created _retVal
                                 Ast.Assign(
                                     _retValFromGeneratorLoop, 
                                     Ast.Call(
-                                        typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GeneratorLoopProc)),
+                                        typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GeneratorLoopProc))!,
                                         _thread
                                     )
                                 ),
@@ -584,13 +586,13 @@ namespace Microsoft.Scripting.Debugging {
                                         _retValFromGeneratorLoop,
                                         Ast.Constant(null)
                                     ),
-                                    Ast.Assign(_retVal, Ast.Convert(_retValFromGeneratorLoop, returnType)),
+                                    Ast.Assign(_retVal!, Ast.Convert(_retValFromGeneratorLoop, returnType)),
                                     Ast.Return(
                                         returnLabelTarget,
                                         Ast.Convert(_retValFromGeneratorLoop, returnType)
                                     )
                                 ).Else(
-                                    Ast.Assign(_retVal, Ast.Default(returnType)),
+                                    Ast.Assign(_retVal!, Ast.Default(returnType)),
                                     Ast.Return(
                                         returnLabelTarget,
                                         Ast.Default(returnType)
@@ -599,7 +601,7 @@ namespace Microsoft.Scripting.Debugging {
                             ) :
                             Ast.Block(
                                 Ast.Call(
-                                    typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GeneratorLoopProc)),
+                                    typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GeneratorLoopProc))!,
                                     _thread
                                 ),
                                 Ast.Return(returnLabelTarget)
@@ -613,7 +615,7 @@ namespace Microsoft.Scripting.Debugging {
                             Ast.Assign(
                                 _debugMarker,
                                 Ast.Call(
-                                    typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GetCurrentSequencePointForLeafGeneratorFrame)),
+                                    typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GetCurrentSequencePointForLeafGeneratorFrame))!,
                                     _thread
                                 )
                             ),
@@ -643,7 +645,7 @@ namespace Microsoft.Scripting.Debugging {
         private MSAst.LambdaExpression CreateGeneratorFactoryLambda(MSAst.Expression generatorBody, bool rewriteAssignments) {
             MSAst.Expression body = Ast.Block(
                 Ast.Call(
-                    typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.ReplaceLiftedLocals)),
+                    typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.ReplaceLiftedLocals))!,
                     _frame,
                     Ast.RuntimeVariables(_pendingLocals)
                 ),
@@ -683,7 +685,7 @@ namespace Microsoft.Scripting.Debugging {
         }
 
         private MSAst.LambdaExpression CreateOuterGeneratorFactory(Type lambdaType) {
-            MSAst.LabelTarget returnLabelTarget = Ast.Label(lambdaType.GetMethod("Invoke").ReturnType);
+            MSAst.LabelTarget returnLabelTarget = Ast.Label(lambdaType.GetMethod("Invoke")!.ReturnType); // delegate types have an Invoke method
 
             MSAst.Expression body = Ast.Return(
                 returnLabelTarget,
@@ -692,14 +694,14 @@ namespace Microsoft.Scripting.Debugging {
                     nameof(RuntimeOps.CreateDebugGenerator),
                     new[] { _generatorLabelTarget.Type },
                      Ast.Call(
-                        typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.CreateFrameForGenerator)),
+                        typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.CreateFrameForGenerator))!,
                         _debugContextExpression,
                         _functionInfo
                     )
                 )
             );
 
-            MSAst.LabelExpression returnLabel = null;
+            MSAst.LabelExpression? returnLabel = null;
             if (returnLabelTarget.Type == typeof(void)) {
                 returnLabel = Ast.Label(returnLabelTarget, AstUtils.Void(body));
             } else {

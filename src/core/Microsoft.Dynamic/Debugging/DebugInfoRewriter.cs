@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using MSAst = System.Linq.Expressions;
 
 using System;
@@ -26,19 +28,19 @@ namespace Microsoft.Scripting.Debugging {
         private readonly bool _transformToGenerator;
         private readonly Expression _thread;
         private readonly Expression _frame;
-        private readonly Expression _debugMarker;
+        private readonly Expression? _debugMarker;
         private readonly Expression _traceLocations;
-        private readonly Dictionary<ParameterExpression, MSAst.ParameterExpression> _replacedLocals;
-        private readonly Dictionary<ParameterExpression, VariableInfo> _localsToVarInfos;
-        private readonly Stack<BlockExpression> _currentLocals;
-        private readonly Dictionary<int, DebugSourceSpan> _markerLocationMap;
-        private readonly Dictionary<int, IList<VariableInfo>> _variableScopeMap;
-        private readonly Dictionary<BlockExpression, IList<VariableInfo>> _variableScopeMapCache;
-        private readonly Dictionary<DebugSourceFile, ParameterExpression> _sourceFilesToVariablesMap;
+        private readonly Dictionary<ParameterExpression, MSAst.ParameterExpression>? _replacedLocals;
+        private readonly Dictionary<ParameterExpression, VariableInfo>? _localsToVarInfos;
+        private readonly Stack<BlockExpression>? _currentLocals;
+        private readonly Dictionary<int, DebugSourceSpan>? _markerLocationMap;
+        private readonly Dictionary<int, IList<VariableInfo>>? _variableScopeMap;
+        private readonly Dictionary<BlockExpression, IList<VariableInfo>>? _variableScopeMapCache;
+        private readonly Dictionary<DebugSourceFile, ParameterExpression>? _sourceFilesToVariablesMap;
         private readonly Expression _globalDebugMode;
-        private readonly LabelTarget _generatorLabelTarget;
-        private readonly ConstantExpression _debugYieldValue;
-        private readonly Expression _pushFrame;
+        private readonly LabelTarget? _generatorLabelTarget;
+        private readonly ConstantExpression? _debugYieldValue;
+        private readonly Expression? _pushFrame;
         private readonly DebugLambdaInfo _lambdaInfo;
         private int _locationCookie;
         private bool _hasUnconditionalFunctionCalls;
@@ -50,13 +52,13 @@ namespace Microsoft.Scripting.Debugging {
             Expression traceLocations,
             Expression thread,
             Expression frame,
-            Expression pushFrame,
-            Expression debugMarker,
+            Expression? pushFrame,
+            Expression? debugMarker,
             Expression globalDebugMode,
-            Dictionary<DebugSourceFile, ParameterExpression> sourceFilesToVariablesMap,
-            LabelTarget generatorLabel,
-            Dictionary<ParameterExpression, ParameterExpression> replacedLocals,
-            Dictionary<ParameterExpression, VariableInfo> localsToVarInfos,
+            Dictionary<DebugSourceFile, ParameterExpression>? sourceFilesToVariablesMap,
+            LabelTarget? generatorLabel,
+            Dictionary<ParameterExpression, ParameterExpression>? replacedLocals,
+            Dictionary<ParameterExpression, VariableInfo>? localsToVarInfos,
             DebugLambdaInfo lambdaInfo) {
 
             _debugContext = debugContext;
@@ -67,6 +69,9 @@ namespace Microsoft.Scripting.Debugging {
             _pushFrame = pushFrame;
 
             if (_transformToGenerator) {
+                ContractUtils.RequiresNotNull(generatorLabel, nameof(generatorLabel));
+                ContractUtils.RequiresNotNull(localsToVarInfos, nameof(localsToVarInfos));
+
                 _debugYieldValue = Ast.Constant(DebugContext.DebugYieldValue);
 
                 // When transforming to generator we'll also create marker-location and position-handler maps
@@ -74,6 +79,9 @@ namespace Microsoft.Scripting.Debugging {
                 _variableScopeMap = new Dictionary<int, IList<VariableInfo>>();
                 _currentLocals = new Stack<BlockExpression>();
                 _variableScopeMapCache = new Dictionary<BlockExpression, IList<VariableInfo>>();
+            } else {
+                ContractUtils.RequiresNotNull(debugMarker, nameof(debugMarker));
+                ContractUtils.RequiresNotNull(sourceFilesToVariablesMap, nameof(sourceFilesToVariablesMap));
             }
 
             _debugMarker = debugMarker;
@@ -87,9 +95,10 @@ namespace Microsoft.Scripting.Debugging {
 
         internal DebugSourceSpan[] DebugMarkerLocationMap {
             get {
+                Dictionary<int, DebugSourceSpan> markerLocationMap = _markerLocationMap ?? throw new InvalidOperationException("Debug markers are mapped only when transforming to a generator.");
                 DebugSourceSpan[] locationArray = new DebugSourceSpan[_locationCookie];
                 for (int i = 0; i < locationArray.Length; i++) {
-                    if (_markerLocationMap.TryGetValue(i, out DebugSourceSpan location)) {
+                    if (markerLocationMap.TryGetValue(i, out DebugSourceSpan? location)) {
                         locationArray[i] = location;
                     }
                 }
@@ -102,11 +111,12 @@ namespace Microsoft.Scripting.Debugging {
             get { return _hasUnconditionalFunctionCalls; }
         }
 
-        internal IList<VariableInfo>[] VariableScopeMap {
+        internal IList<VariableInfo>?[] VariableScopeMap {
             get {
-                IList<VariableInfo>[] scopeArray = new IList<VariableInfo>[_locationCookie];
+                Dictionary<int, IList<VariableInfo>> variableScopeMap = _variableScopeMap ?? throw new InvalidOperationException("Variable scopes are mapped only when transforming to a generator.");
+                IList<VariableInfo>?[] scopeArray = new IList<VariableInfo>?[_locationCookie];
                 for (int i = 0; i < scopeArray.Length; i++) {
-                    if (_variableScopeMap.TryGetValue(i, out IList<VariableInfo> scope)) {
+                    if (variableScopeMap.TryGetValue(i, out IList<VariableInfo>? scope)) {
                         scopeArray[i] = scope;
                     }
                 }
@@ -134,7 +144,7 @@ namespace Microsoft.Scripting.Debugging {
         // We remove all nested variables declared inside the block.
         protected override Expression VisitBlock(MSAst.BlockExpression node) {
             if (_transformToGenerator) {
-                _currentLocals.Push(node);
+                _currentLocals!.Push(node); // created by the constructor when transforming to a generator
             }
             try {
                 BlockExpression modifiedBlock = Ast.Block(node.Type, node.Expressions);
@@ -144,7 +154,7 @@ namespace Microsoft.Scripting.Debugging {
 #if DEBUG
                     BlockExpression poppedBlock =
 #endif
-                    _currentLocals.Pop();
+                    _currentLocals!.Pop(); // created by the constructor when transforming to a generator
 #if DEBUG
                     Debug.Assert(Type.ReferenceEquals(node, poppedBlock));
 #endif
@@ -155,8 +165,8 @@ namespace Microsoft.Scripting.Debugging {
         protected override Expression VisitTry(TryExpression node) {
             MSAst.Expression b = Visit(node.Body);
             ReadOnlyCollection<CatchBlock> h = Visit(node.Handlers, VisitCatchBlock);
-            MSAst.Expression y = Visit(node.Finally);
-            MSAst.Expression f;
+            MSAst.Expression? y = Visit(node.Finally);
+            MSAst.Expression? f;
 
             _insideConditionalBlock = true;
             try {
@@ -167,8 +177,8 @@ namespace Microsoft.Scripting.Debugging {
 
             node = Ast.MakeTry(node.Type, b, y, f, h);
 
-            List<MSAst.CatchBlock> newHandlers = null;
-            MSAst.Expression newFinally = null;
+            List<MSAst.CatchBlock>? newHandlers = null;
+            MSAst.Expression? newFinally = null;
 
             // If the TryStatement has any Catch blocks we need to insert the exception
             // event as a first statement so that we can be notified of first-chance exceptions.
@@ -181,12 +191,13 @@ namespace Microsoft.Scripting.Debugging {
                     Expression debugMarker, thread;
                     if (_transformToGenerator) {
                         debugMarker = Ast.Call(
-                            typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GetCurrentSequencePointForGeneratorFrame)),
+                            typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GetCurrentSequencePointForGeneratorFrame))!,
                             _frame
                         );
 
-                        thread = Ast.Call(typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GetThread)), _frame);
+                        thread = Ast.Call(typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.GetThread))!, _frame);
                     } else {
+                        Assert.NotNull(_debugMarker); // required by the constructor when not transforming to a generator
                         debugMarker = _debugMarker;
                         thread = _thread;
                     }
@@ -204,7 +215,7 @@ namespace Microsoft.Scripting.Debugging {
                             Ast.Equal(_globalDebugMode, AstUtils.Constant((int)DebugMode.FullyEnabled)),
                             _pushFrame ?? Ast.Empty(),
                             Ast.Call(
-                                typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.OnTraceEvent)),
+                                typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.OnTraceEvent))!,
                                 thread,
                                 debugMarker,
                                 exceptionVar
@@ -229,7 +240,7 @@ namespace Microsoft.Scripting.Debugging {
                 newFinally = AstUtils.If(
                     Ast.Not(
                         Ast.Call(
-                            typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.IsCurrentLeafFrameRemappingToGenerator)),
+                            typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.IsCurrentLeafFrameRemappingToGenerator))!,
                             _thread
                         )
                     ),
@@ -251,9 +262,9 @@ namespace Microsoft.Scripting.Debugging {
         }
 
         protected override MSAst.CatchBlock VisitCatchBlock(MSAst.CatchBlock node) {
-            MSAst.ParameterExpression v = VisitAndConvert(node.Variable, "VisitCatchBlock");
+            MSAst.ParameterExpression? v = VisitAndConvert(node.Variable, "VisitCatchBlock");
 
-            MSAst.Expression f;
+            MSAst.Expression? f;
             MSAst.Expression b;
 
             _insideConditionalBlock = true;
@@ -340,7 +351,7 @@ namespace Microsoft.Scripting.Debugging {
                 return base.VisitParameter(node);
             }
 
-            if (_replacedLocals.TryGetValue(node, out ParameterExpression replacement)) {
+            if (_replacedLocals.TryGetValue(node, out ParameterExpression? replacement)) {
                 return replacement;
             }
 
@@ -366,12 +377,14 @@ namespace Microsoft.Scripting.Debugging {
                 // Update the location cookie
                 int locationCookie = _locationCookie++;
                 if (!_transformToGenerator) {
-                    MSAst.Expression tracebackCall = null;
+                    Assert.NotNull(_debugMarker, _sourceFilesToVariablesMap); // required by the constructor when not transforming to a generator
+
+                    MSAst.Expression? tracebackCall = null;
                     if (locationCookie == 0) {
                         tracebackCall = Ast.Empty();
                     } else {
                         tracebackCall = Ast.Call(
-                            typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.OnTraceEvent)),
+                            typeof(RuntimeOps).GetMethod(nameof(RuntimeOps.OnTraceEvent))!,
                             _thread,
                             AstUtils.Constant(locationCookie),
                             Ast.Convert(Ast.Constant(null), typeof(Exception))
@@ -407,7 +420,9 @@ namespace Microsoft.Scripting.Debugging {
                         )
                     );
                 } else {
-                    Debug.Assert(_generatorLabelTarget is not null);
+                    // required or created by the constructor when transforming to a generator
+                    Assert.NotNull(_generatorLabelTarget, _localsToVarInfos, _debugYieldValue, _currentLocals);
+                    Assert.NotNull(_variableScopeMapCache, _variableScopeMap, _markerLocationMap);
 
                     transformedExpression = Ast.Block(
                         AstUtils.YieldReturn(
@@ -420,7 +435,7 @@ namespace Microsoft.Scripting.Debugging {
                     // Update the variable scope map
                     if (_currentLocals.Count > 0) {
                         BlockExpression curentBlock = _currentLocals.Peek();
-                        if (!_variableScopeMapCache.TryGetValue(curentBlock, out IList<VariableInfo> scopedVaribles)) {
+                        if (!_variableScopeMapCache.TryGetValue(curentBlock, out IList<VariableInfo>? scopedVaribles)) {
                             scopedVaribles = new List<VariableInfo>();
                             BlockExpression[] blocks = _currentLocals.ToArray();
                             for (int i = blocks.Length - 1; i >= 0; i--) {
