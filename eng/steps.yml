@@ -55,6 +55,7 @@ steps:
         brew install mono
         mono --version
       displayName: Install Mono
+      timeoutInMinutes: 10
 
   # Dump version info
   - script: dotnet --info
