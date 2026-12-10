@@ -5,6 +5,8 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+
 using Microsoft.Scripting.Utils;
 
 namespace Microsoft.Scripting.Hosting.Shell {
@@ -97,10 +99,22 @@ namespace Microsoft.Scripting.Hosting.Shell {
             set { _autoIndentSize = value; }
         }
 
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Performance", "CA1819:PropertiesShouldNotReturnArrays")] // TODO: fix
+        /// <summary>
+        /// Gets or sets the remaining command line arguments after parsing known options.
+        /// </summary>
+        [Obsolete("Use RemainingArgsList instead.")]
         public string[] RemainingArgs {
             get { return _remainingArgs; }
             set { _remainingArgs = value; }
+        }
+
+        /// <summary>
+        /// Gets or sets the remaining command line arguments as a list after parsing known options.
+        /// When setting, the list will be copied into the internal array.
+        /// </summary>
+        public IReadOnlyList<string> RemainingArgsList {
+            get { return _remainingArgs; }
+            set { _remainingArgs = [..value]; }
         }
 
         public bool Introspection {
@@ -132,7 +146,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             _printVersion = options._printVersion;
             _exit = options._exit;
             _autoIndentSize = options._autoIndentSize;
-            _remainingArgs = (options._remainingArgs.Length > 0) ? ArrayUtils.Copy(options._remainingArgs) : [];
+            _remainingArgs = [..options._remainingArgs];
             _introspection = options._introspection;
             _autoIndent = options._autoIndent;
             _handleExceptions = options._handleExceptions;
