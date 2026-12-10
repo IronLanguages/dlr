@@ -16,7 +16,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         private bool _printVersion;
         private bool _exit;
         private int _autoIndentSize = 4;
-        private string[]? _remainingArgs;
+        private string[] _remainingArgs;
         private bool _introspection;
         private bool _autoIndent;
         private bool _handleExceptions = true;
@@ -98,7 +98,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Performance", "CA1819:PropertiesShouldNotReturnArrays")] // TODO: fix
-        public string[]? RemainingArgs {
+        public string[] RemainingArgs {
             get { return _remainingArgs; }
             set { _remainingArgs = value; }
         }
@@ -121,6 +121,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
 #endif
 
         public ConsoleOptions() {
+            _remainingArgs = [];
         }
 
         protected ConsoleOptions(ConsoleOptions options) {
@@ -131,7 +132,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             _printVersion = options._printVersion;
             _exit = options._exit;
             _autoIndentSize = options._autoIndentSize;
-            _remainingArgs = ArrayUtils.Copy(options._remainingArgs ?? throw new ArgumentException("The options to copy have no remaining arguments.", nameof(options)));
+            _remainingArgs = (options._remainingArgs.Length > 0) ? ArrayUtils.Copy(options._remainingArgs) : [];
             _introspection = options._introspection;
             _autoIndent = options._autoIndent;
             _handleExceptions = options._handleExceptions;
