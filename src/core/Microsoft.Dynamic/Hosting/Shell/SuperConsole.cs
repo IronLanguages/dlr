@@ -541,6 +541,11 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         public override string? ReadLine(int autoIndentSize) {
+            if (Console.IsInputRedirected) {
+                // Line editing reads individual keys, which is not possible from a redirected input.
+                return base.ReadLine(autoIndentSize);
+            }
+
             Initialize();
 
             _autoIndentSize = autoIndentSize;
