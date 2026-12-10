@@ -1585,6 +1585,16 @@ namespace Microsoft.Scripting.Interpreter {
             var compiler = new LightCompiler(this);
             var creator = compiler.CompileTop(node);
 
+            if (compiler._forceCompile && compiler._locals.ClosureVariables is not null) {
+                // The nested lambda can't be interpreted and uses variables of this lambda or of an enclosing one,
+                // so it can only be compiled together with the lambda which declares them (the closure variables
+                // are also closure variables of this lambda, so the enclosing lambdas are told in turn).
+                // The instructions are discarded, only the stack depth has to remain consistent.
+                _forceCompile = true;
+                Instructions.EmitLoad(null);
+                return;
+            }
+
             if (compiler._locals.ClosureVariables is not null) {
                 foreach (ParameterExpression variable in compiler._locals.ClosureVariables.Keys) {
                     CompileGetBoxedVariable(variable);
