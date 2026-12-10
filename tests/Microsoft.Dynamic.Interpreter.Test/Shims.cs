@@ -112,7 +112,6 @@ namespace System
     {
         public static bool IsReflectionEmitSupported => true;
         public static bool IsNotLinqExpressionsBuiltWithIsInterpretingOnly => true;
-        public static bool IsNativeAot => false;
         public static bool IsNotNativeAot => true;
         // Mono.Runtime: classic Mono (net472 off Windows); Mono.RuntimeStructures: .NET's Mono runtime (upstream's check)
         public static bool IsMonoRuntime { get; } = Type.GetType("Mono.Runtime") is not null || Type.GetType("Mono.RuntimeStructures") is not null;
@@ -144,7 +143,7 @@ namespace System
 
 namespace Xunit
 {
-    public enum TestRuntimes { CoreCLR = 1, Mono = 2, Any = ~0 }
+    public enum TestRuntimes { Mono = 2, Any = ~0 }
 
     [Flags]
     public enum TestPlatforms
@@ -159,13 +158,6 @@ namespace Xunit
         // The conditions are static bool properties, e.g. typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot).
         public static bool AllTrue(Type calleeType, string[] conditionMemberNames)
             => conditionMemberNames.All(name => (bool)calleeType.GetProperty(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).GetValue(null));
-
-        public static TestPlatforms CurrentPlatform
-            => OperatingSystem.IsWindows() ? TestPlatforms.Windows : OperatingSystem.IsLinux() ? TestPlatforms.Linux : OperatingSystem.IsMacOS() ? TestPlatforms.OSX : 0;
-
-        // .NET Framework counts as CoreCLR, as it always did here
-        public static TestRuntimes CurrentRuntime
-            => System.PlatformDetection.IsMonoRuntime ? TestRuntimes.Mono : TestRuntimes.CoreCLR;
     }
 
     // xUnit3003 wants optional caller-info parameters, which can't follow upstream's params condition names
@@ -187,25 +179,14 @@ namespace Xunit
     }
 #pragma warning restore xUnit3003
 
+    // A no-op: upstream's issues are bugs in .NET's own compiler, interpreter or runtime, not the DLR's.
+    // The tests run, and failures that aren't the DLR's are listed in ExpectedFailures.txt.
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = true)]
-    public class ActiveIssueAttribute : Xunit.v3.BeforeAfterTestAttribute
+    public class ActiveIssueAttribute : Attribute
     {
-        private readonly string _issue;
-        private readonly bool _active;
-
-        public ActiveIssueAttribute(string issue) : this(issue, TestRuntimes.Any) { }
-        public ActiveIssueAttribute(string issue, TestRuntimes runtimes) { _issue = issue; _active = (runtimes & Conditions.CurrentRuntime) != 0; }
-        public ActiveIssueAttribute(string issue, TestPlatforms platforms, TestRuntimes runtimes = TestRuntimes.Any)
-        {
-            _issue = issue;
-            _active = (platforms & Conditions.CurrentPlatform) != 0 && (runtimes & Conditions.CurrentRuntime) != 0;
-        }
-        public ActiveIssueAttribute(string issue, Type calleeType, params string[] conditionMemberNames) { _issue = issue; _active = Conditions.AllTrue(calleeType, conditionMemberNames); }
-
-        public override void Before(System.Reflection.MethodInfo methodUnderTest, Xunit.v3.IXunitTest test)
-        {
-            if (_active)
-                Assert.Skip($"Active issue: {_issue}");
-        }
+        public ActiveIssueAttribute(string issue) { }
+        public ActiveIssueAttribute(string issue, TestRuntimes runtimes) { }
+        public ActiveIssueAttribute(string issue, TestPlatforms platforms, TestRuntimes runtimes = TestRuntimes.Any) { }
+        public ActiveIssueAttribute(string issue, Type calleeType, params string[] conditionMemberNames) { }
     }
 }
