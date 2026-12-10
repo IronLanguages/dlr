@@ -1,6 +1,7 @@
 # Tests from DotNet/ that fail on the DLR interpreter. They still run: a failure is reported as skipped, a pass fails the run.
 # One xunit display name per line, without the System.Linq.Expressions.Tests. prefix; '*' matches any text.
 # A leading '?' marks a name shared by passing and failing theory rows (their display names are identical): failures are skipped, passes aren't flagged.
+# A leading '-' marks a test that mustn't run here (e.g. it can exhaust memory): it's skipped.
 # A leading [netfx], [mono], [coreclr], [debug] or [release] tag limits an entry to that runtime or configuration; [!tag] excludes it.
 
 ## Not implemented in LightCompiler (NotImplementedException)
@@ -447,8 +448,8 @@ InterpreterTests.VerifyInstructions_Exceptions
 
 ## Classic Mono differences
 
-# No OutOfMemoryException for a 2^31-1 element array of small elements (depends on element size and memory)
-[mono] ?ArrayBoundsTests.NewArrayBounds(arrayType: *, size: 2147483647, *useInterpreter: True)
+# 2^31-1 element arrays: no OutOfMemoryException for small elements, and they can exhaust a CI runner's memory
+[mono] -ArrayBoundsTests.NewArrayBounds(arrayType: *, size: 2147483647, *useInterpreter: True)
 
 # The reference OverflowException thrown by the runtime has an empty message
 [mono] ArrayBoundsTests.MultipleNegativeBoundErrorMessage(useInterpreter: True)

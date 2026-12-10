@@ -13,7 +13,7 @@ using Xunit.Sdk;
 using Xunit.v3;
 
 [assembly: TestFramework(typeof(Microsoft.Dynamic.Interpreter.Test.ExpectedFailuresFramework))]
-[assembly: Microsoft.Dynamic.Interpreter.Test.SkipBclCompilerCases]
+[assembly: Microsoft.Dynamic.Interpreter.Test.SkipTests]
 
 namespace Microsoft.Dynamic.Interpreter.Test
 {
@@ -22,6 +22,8 @@ namespace Microsoft.Dynamic.Interpreter.Test
     // On .NET Framework and Mono, a failure in an upstream test that never reached the DLR interpreter is a BCL difference: it's reported as skipped too.
     public sealed class ExpectedFailuresFramework : XunitTestFramework
     {
+        internal const string Prefix = "System.Linq.Expressions.Tests.";
+
         // Invariant culture, so the numbers in display names match ExpectedFailures.txt
         public ExpectedFailuresFramework()
         {
@@ -41,20 +43,24 @@ namespace Microsoft.Dynamic.Interpreter.Test
 #endif
 
         protected override ITestFrameworkExecutor CreateExecutor(Assembly assembly)
-            => new Executor(base.CreateExecutor(assembly), Expected.Load(assembly));
+            => new Executor(base.CreateExecutor(assembly), Expected.Instance);
+
+        internal enum Entry { MayFail, MustFail, Skip }
 
         // Exact display names, plus patterns where '*' matches any text (for theories with many failing rows).
         // A '?' prefix marks a name shared by passing and failing theory rows: its passes aren't flagged.
+        // A '-' prefix marks a test that mustn't run at all (e.g. it can exhaust memory): it's skipped.
         // A tag limits an entry to (or with '!', excludes) a runtime or configuration: "[netfx] ", "[mono] ", "[coreclr] ", "[debug] ", "[release] ".
-        private sealed class Expected
+        internal sealed class Expected
         {
             private static readonly HashSet<string> KnownTags = new() { "netfx", "mono", "coreclr", "debug", "release" };
 
-            // Name or pattern -> must fail (false for '?' entries)
-            private readonly Dictionary<string, bool> _names = new();
-            private readonly List<(Regex Pattern, bool MustFail)> _patterns = new();
+            public static Expected Instance { get; } = Load(typeof(Expected).Assembly);
 
-            public static Expected Load(Assembly assembly)
+            private readonly Dictionary<string, Entry> _names = new();
+            private readonly List<(Regex Pattern, Entry Entry)> _patterns = new();
+
+            private static Expected Load(Assembly assembly)
             {
                 using var stream = assembly.GetManifestResourceStream("ExpectedFailures.txt");
                 using var reader = new StreamReader(stream);
@@ -73,23 +79,23 @@ namespace Microsoft.Dynamic.Interpreter.Test
                         if (!KnownTags.Contains(tag)) throw new InvalidOperationException($"Unknown tag '{tag}' in ExpectedFailures.txt");
                         if ((tag == CurrentRuntime || tag == Configuration) == negate) continue;
                     }
-                    bool mustFail = !line.StartsWith('?');
-                    if (!mustFail) line = line.Substring(1);
+                    var entry = line[0] switch { '?' => Entry.MayFail, '-' => Entry.Skip, _ => Entry.MustFail };
+                    if (entry != Entry.MustFail) line = line.Substring(1);
                     if (line.Contains('*'))
-                        expected._patterns.Add((new Regex("^" + Regex.Escape(line).Replace(@"\*", ".*") + "$", RegexOptions.CultureInvariant), mustFail));
+                        expected._patterns.Add((new Regex("^" + Regex.Escape(line).Replace(@"\*", ".*") + "$", RegexOptions.CultureInvariant), entry));
                     else
-                        expected._names[line] = mustFail;
+                        expected._names[line] = entry;
                 }
                 return expected;
             }
 
-            // null: not listed; false: may fail; true: must fail
-            public bool? Lookup(string name)
+            // The strongest matching entry (Skip over MustFail over MayFail), or null if the test isn't listed
+            public Entry? Lookup(string name)
             {
-                bool? result = _names.TryGetValue(name, out bool mustFail) ? mustFail : null;
-                foreach (var (pattern, patternMustFail) in _patterns)
+                Entry? result = _names.TryGetValue(name, out var entry) ? entry : null;
+                foreach (var (pattern, patternEntry) in _patterns)
                 {
-                    if (pattern.IsMatch(name)) result = result == true || patternMustFail;
+                    if (pattern.IsMatch(name) && (result is null || patternEntry > result)) result = patternEntry;
                 }
                 return result;
             }
@@ -103,8 +109,6 @@ namespace Microsoft.Dynamic.Interpreter.Test
 
         private sealed class Sink(IMessageSink inner, Expected expected) : IMessageSink
         {
-            private const string Prefix = "System.Linq.Expressions.Tests.";
-
             // Upstream tests' unique IDs -> display names without the prefix
             private readonly ConcurrentDictionary<string, string> _upstreamTests = new();
 
@@ -124,7 +128,7 @@ namespace Microsoft.Dynamic.Interpreter.Test
                         message = Skipped(failed, "Doesn't reach the DLR interpreter");
                         break;
 
-                    case ITestPassed passed when _upstreamTests.TryGetValue(passed.TestUniqueID, out var passedName) && expected.Lookup(passedName) == true:
+                    case ITestPassed passed when _upstreamTests.TryGetValue(passed.TestUniqueID, out var passedName) && expected.Lookup(passedName) == Entry.MustFail:
                         message = TestFailed.FromException(
                             new XunitException($"Unexpected pass: remove '{passedName}' from ExpectedFailures.txt"),
                             passed.AssemblyUniqueID, passed.TestCollectionUniqueID, passed.TestClassUniqueID, passed.TestMethodUniqueID,
@@ -152,13 +156,18 @@ namespace Microsoft.Dynamic.Interpreter.Test
         }
     }
 
-    // useInterpreter: false cases only test the BCL compiler. Skipped here rather than filtered out, since theories whose data
-    // xunit can't enumerate ahead of time only produce their cases at run time.
+    // Skips useInterpreter: false cases, which only test the BCL compiler, and the '-' entries of ExpectedFailures.txt.
+    // Skipped here rather than filtered out, since theories whose data xunit can't enumerate ahead of time only produce
+    // their cases at run time.
     [AttributeUsage(AttributeTargets.Assembly)]
-    public sealed class SkipBclCompilerCasesAttribute : BeforeAfterTestAttribute
+    public sealed class SkipTestsAttribute : BeforeAfterTestAttribute
     {
         public override void Before(MethodInfo methodUnderTest, IXunitTest test)
         {
+            if (test.TestDisplayName.StartsWith(ExpectedFailuresFramework.Prefix, StringComparison.Ordinal)
+                && ExpectedFailuresFramework.Expected.Instance.Lookup(test.TestDisplayName.Substring(ExpectedFailuresFramework.Prefix.Length)) == ExpectedFailuresFramework.Entry.Skip)
+                Assert.Skip("Doesn't run here (a '-' entry in ExpectedFailures.txt)");
+
             var parameters = methodUnderTest.GetParameters();
             for (int i = 0; i < parameters.Length && i < test.TestMethodArguments.Length; i++)
             {

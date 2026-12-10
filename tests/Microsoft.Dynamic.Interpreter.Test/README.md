@@ -19,6 +19,7 @@ So after fixing an interpreter bug, run the tests and delete the entries they na
 - Entries are display names without the `System.Linq.Expressions.Tests.` prefix.
 - `*` matches any text (a theory whose rows all fail).
 - A `?` prefix allows a pass, for theory cases that share a display name with passing ones.
+- A `-` prefix skips the test instead of running it, for tests that can't run safely (e.g. huge allocations on Mono).
 - `[netfx]`, `[mono]`, `[coreclr]`, `[debug]` or `[release]` limits an entry to that runtime or configuration; `[!mono]` excludes one.
 
 Check net472 (.NET Framework) as well as a .NET target; CI also runs it under Mono.
