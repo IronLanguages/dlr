@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -16,10 +18,10 @@ namespace Microsoft.Scripting.Debugging.CompilerServices {
     /// Provides services to compilers for instrumenting code with tracebacks.
     /// </summary>
     public sealed partial class DebugContext {
-        private IDebugCallback _traceHook;
+        private IDebugCallback? _traceHook;
         private DebugMode _debugMode;
         private readonly ThreadLocal<DebugThread> _thread;
-        private DebugThread _cachedThread;
+        private DebugThread? _cachedThread;
         private readonly Dictionary<string, DebugSourceFile> _sourceFiles;
         private readonly Lock _sourceFilesLock = new();    // guards _sourceFiles, and _debugMode against files being added
         private readonly IDebugThreadFactory _threadFactory;
@@ -93,9 +95,9 @@ namespace Microsoft.Scripting.Debugging.CompilerServices {
             }
         }
 
-        internal DebugSourceFile Lookup(string sourceFile) {
+        internal DebugSourceFile? Lookup(string sourceFile) {
             lock (_sourceFilesLock) {
-                return _sourceFiles.TryGetValue(sourceFile, out DebugSourceFile debugSourceFile) ? debugSourceFile : null;
+                return _sourceFiles.TryGetValue(sourceFile, out DebugSourceFile? debugSourceFile) ? debugSourceFile : null;
             }
         }
 
@@ -114,13 +116,13 @@ namespace Microsoft.Scripting.Debugging.CompilerServices {
         /// <summary>
         /// Hook
         /// </summary>
-        internal IDebugCallback DebugCallback {
+        internal IDebugCallback? DebugCallback {
             get { return _traceHook; }
             set { _traceHook = value; }
         }
 
         internal DebugSourceFile GetDebugSourceFile(string sourceFile) {
-            DebugSourceFile file;
+            DebugSourceFile? file;
             lock (_sourceFilesLock) {
                 if (!_sourceFiles.TryGetValue(sourceFile, out file)) {
                     file = new DebugSourceFile(sourceFile, _debugMode);
@@ -132,12 +134,12 @@ namespace Microsoft.Scripting.Debugging.CompilerServices {
         }
 
         internal static FunctionInfo CreateFunctionInfo(
-            Delegate generatorFactory,
+            Delegate? generatorFactory,
             string name,
             DebugSourceSpan[] locationSpanMap,
-            IList<VariableInfo>[] scopedVariables,
+            IList<VariableInfo>?[] scopedVariables,
             IList<VariableInfo> variables,
-            object customPayload) {
+            object? customPayload) {
             return new FunctionInfo(
                 generatorFactory,
                 name,
@@ -153,11 +155,11 @@ namespace Microsoft.Scripting.Debugging.CompilerServices {
             return frame;
         }
 
-        internal void DispatchDebugEvent(DebugThread thread, int debugMarker, TraceEventKind eventKind, object payload) {
-            DebugFrame leafFrame = null;
+        internal void DispatchDebugEvent(DebugThread thread, int debugMarker, TraceEventKind eventKind, object? payload) {
+            DebugFrame? leafFrame = null;
             bool hasFrameObject = false;
 
-            FunctionInfo functionInfo;
+            FunctionInfo? functionInfo;
             int stackDepth;
             if (eventKind != TraceEventKind.ThreadExit) {
                 functionInfo = thread.GetLeafFrameFunctionInfo(out stackDepth);
@@ -167,19 +169,19 @@ namespace Microsoft.Scripting.Debugging.CompilerServices {
             }
 
             if (eventKind == TraceEventKind.Exception || eventKind == TraceEventKind.ExceptionUnwind) {
-                thread.ThrownException = (Exception)payload;
+                thread.ThrownException = (Exception?)payload;
             }
             thread.IsInTraceback = true;
 
             try {
                 // Fire the event
-                IDebugCallback traceHook = _traceHook;
+                IDebugCallback? traceHook = _traceHook;
                 traceHook?.OnDebugEvent(eventKind, thread, functionInfo, debugMarker, stackDepth, payload);
 
                 // Check if the frame object is created after the traceback.  If it's created - then we need
                 // to check if we need to remap
-                hasFrameObject = thread.TryGetLeafFrame(ref leafFrame);
-                if (hasFrameObject) {
+                if (thread.TryGetLeafFrame(ref leafFrame)) {
+                    hasFrameObject = true;
                     Debug.Assert(!leafFrame.InGeneratorLoop || (leafFrame.InGeneratorLoop && !leafFrame.ForceSwitchToGeneratorLoop));
 
                     if (leafFrame.ForceSwitchToGeneratorLoop && !leafFrame.InGeneratorLoop) {
@@ -188,7 +190,7 @@ namespace Microsoft.Scripting.Debugging.CompilerServices {
                 }
             } finally {
                 if (hasFrameObject) {
-                    leafFrame.IsInTraceback = false;
+                    leafFrame!.IsInTraceback = false; // TryGetLeafFrame returned it
                 }
 
                 thread.IsInTraceback = false;
@@ -201,7 +203,7 @@ namespace Microsoft.Scripting.Debugging.CompilerServices {
         }
 
         internal DebugThread GetCurrentThread() {
-            DebugThread thread = _cachedThread;
+            DebugThread? thread = _cachedThread;
             if (thread is null || !thread.IsCurrentThread) {
                 thread = _thread.Value;
                 if (thread is null) {

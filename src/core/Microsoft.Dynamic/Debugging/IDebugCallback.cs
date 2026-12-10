@@ -12,7 +12,7 @@ namespace Microsoft.Scripting.Debugging {
         void OnDebugEvent(
             TraceEventKind kind, 
             DebugThread thread, 
-            FunctionInfo functionInfo, 
+            FunctionInfo? functionInfo,
             int sequencePointIndex,
             int stackDepth, 
             object? payload);
