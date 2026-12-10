@@ -2,8 +2,9 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 
@@ -32,7 +33,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             int i = 0;
             while (i < args.Length) {
                 string current = args[i++];
-                ParseOption(current, out string name, out string value);
+                ParseOption(current, out string? name, out string? value);
 
                 switch (name) {
                     case "console":
@@ -49,7 +50,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
                     case "lang":
                         OptionValueRequired(name, value);
 
-                        string provider = null;
+                        string? provider = null;
                         foreach (var language in RuntimeSetup.LanguageSetups) {
                             if (language.Names.Any(n => DlrConfiguration.LanguageNameComparer.Equals(n, value))) {
                                 provider = language.TypeName;
@@ -71,6 +72,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
                         break;
 
                     case "setenv":
+                        OptionValueRequired(name, value);
                         Options.EnvironmentVars.AddRange(value.Split(';'));
                         break;
 
@@ -96,8 +98,8 @@ namespace Microsoft.Scripting.Hosting.Shell {
         /// name == null means that the argument doesn't specify an option; the value contains the entire argument
         /// name == "" means that the option name is empty (argument separator); the value is null then
         /// </summary>
-        private static void ParseOption(string arg, out string name, out string value) {
-            Debug.Assert(arg is not null);
+        private static void ParseOption(string arg, out string? name, out string? value) {
+            Assert.NotNull(arg);
 
             int colon = arg.IndexOf(':', StringComparison.Ordinal);
 
@@ -120,7 +122,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             name = name?.ToLower(CultureInfo.InvariantCulture);
         }
 
-        protected void OptionValueRequired(string optionName, string value) {
+        protected void OptionValueRequired(string optionName, [System.Diagnostics.CodeAnalysis.NotNull] string? value) {
             if (value is null) {
                 throw new InvalidOptionException(string.Format(CultureInfo.CurrentCulture, "Argument expected for the {0} option.", optionName));
             }

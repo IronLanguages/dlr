@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.Collections.Generic;
 using Microsoft.Scripting.Utils;
 using System.Reflection;
@@ -18,12 +20,12 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         public List<string> IgnoredArgs { get; } = new();
-        public string RunFile { get; set; }
+        public string? RunFile { get; set; }
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Performance", "CA1819:PropertiesShouldNotReturnArrays")] // TODO: fix
-        public string[] SourceUnitSearchPaths { get; set; }
+        public string[]? SourceUnitSearchPaths { get; set; }
         public Action RunAction { get; set; }
         public List<string> EnvironmentVars { get; } = new();
-        public string LanguageProvider { get; set; }
+        public string? LanguageProvider { get; set; }
         public bool HasLanguageProvider { get; set; }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Performance", "CA1814:PreferJaggedArraysOverMultidimensional")] // TODO: fix
