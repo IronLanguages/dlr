@@ -147,9 +147,6 @@ ExceptionHandlingExpressions.TryCatchThrowingWithinFilter(useInterpreter: True)
 ExceptionHandlingExpressions.TryCatchWithinFilter(useInterpreter: True)
 ExceptionHandlingExpressions.TryFinallyWithinFilter(useInterpreter: True)
 
-# Nested lambda with ref parameters: "Nested lambda that cannot be interpreted" in CreateDelegateInstruction
-LambdaTests.CurriedFunctionsUsingRef(useInterpreter: True)
-
 ## Wrong results or crashes on valid trees
 
 # Conversion through an operator method (e.g. decimal) of a null nullable: NullReferenceException in FuncCallInstruction (expected null, or InvalidOperationException)
