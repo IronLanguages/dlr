@@ -5,119 +5,75 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+
 using Microsoft.Scripting.Utils;
 
 namespace Microsoft.Scripting.Hosting.Shell {
 
     [Serializable]
     public class ConsoleOptions {
-        private string? _command;
-        private string? _filename;
-        private bool _printVersion;
-        private bool _exit;
-        private int _autoIndentSize = 4;
         private string[] _remainingArgs;
-        private bool _introspection;
-        private bool _autoIndent;
-        private bool _handleExceptions = true;
-        private bool _tabCompletion;
-        private bool _colorfulConsole;
-        private bool? _darkConsole;
-        private bool _printUsage;
-        private bool _isMta;
-#if FEATURE_REMOTING
-        private string? _remoteRuntimeChannel;
-#endif
 
-        public bool AutoIndent {
-            get { return _autoIndent; }
-            set { _autoIndent = value; }
-        }
+        public bool AutoIndent { get; set; }
 
-        public bool HandleExceptions {
-            get { return _handleExceptions; }
-            set { _handleExceptions = value; }
-        }
+        public bool HandleExceptions { get; set; } = true;
 
-        public bool TabCompletion {
-            get { return _tabCompletion; }
-            set { _tabCompletion = value; }
-        }
+        public bool TabCompletion { get; set; }
 
-        public bool ColorfulConsole {
-            get { return _colorfulConsole; }
-            set { _colorfulConsole = value; }
-        }
+        public bool ColorfulConsole { get; set; }
 
         /// <summary>
         /// If ColorfulConsole is used, indicate preference for using a color scheme for a console with a dark background.
         /// Value <c>null</c> means no preference (use autodetect if possible).
         /// </summary>
-        public bool? DarkConsole {
-            get { return _darkConsole; }
-            set { _darkConsole = value; }
-        }
+        public bool? DarkConsole { get; set; }
 
-        public bool PrintUsage {
-            get { return _printUsage; }
-            set { _printUsage = value; }
-        }
+        public bool PrintUsage { get; set; }
 
         /// <summary>
         /// Literal script command given using -c option
         /// </summary>
-        public string? Command {
-            get { return _command; }
-            set { _command = value; }
-        }
+        public string? Command { get; set; }
 
         /// <summary>
         /// Filename to execute passed on the command line options.
         /// </summary>
-        public string? FileName {
-            get { return _filename; }
-            set { _filename = value; }
-        }
+        public string? FileName { get; set; }
 
         /// <summary>
         /// Only print the version of the script interpreter and exit
         /// </summary>
-        public bool PrintVersion {
-            get { return _printVersion; }
-            set { _printVersion= value; }
-        }
+        public bool PrintVersion { get; set; }
 
-        public bool Exit{
-            get { return _exit; }
-            set { _exit = value; }
-        }
+        public bool Exit { get; set; }
 
-        public int AutoIndentSize {
-            get { return _autoIndentSize; }
-            set { _autoIndentSize = value; }
-        }
+        public int AutoIndentSize { get; set; } = 4;
 
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Performance", "CA1819:PropertiesShouldNotReturnArrays")] // TODO: fix
+        /// <summary>
+        /// Gets or sets the remaining command line arguments after parsing known options.
+        /// </summary>
+        [Obsolete("Use RemainingArgsList instead.")]
         public string[] RemainingArgs {
-            get { return _remainingArgs; }
-            set { _remainingArgs = value; }
+            get => _remainingArgs;
+            set => _remainingArgs = value;
         }
 
-        public bool Introspection {
-            get { return _introspection; }
-            set { _introspection = value; }
+        /// <summary>
+        /// Gets or sets the remaining command line arguments as a list after parsing known options.
+        /// When setting, the list will be copied into the internal array.
+        /// </summary>
+        public IReadOnlyList<string> RemainingArgsList {
+            get => _remainingArgs;
+            set => _remainingArgs = [..value];
         }
 
-        public bool IsMta {
-            get { return _isMta; }
-            set { _isMta = value; }
-        }
+        public bool Introspection { get; set; }
+
+        public bool IsMta { get; set; }
 
 #if FEATURE_REMOTING
-        public string? RemoteRuntimeChannel {
-            get { return _remoteRuntimeChannel; }
-            set { _remoteRuntimeChannel = value; }
-        }
+        public string? RemoteRuntimeChannel { get; set; }
 #endif
 
         public ConsoleOptions() {
@@ -127,22 +83,22 @@ namespace Microsoft.Scripting.Hosting.Shell {
         protected ConsoleOptions(ConsoleOptions options) {
             ContractUtils.RequiresNotNull(options, nameof(options));
 
-            _command = options._command;
-            _filename = options._filename;
-            _printVersion = options._printVersion;
-            _exit = options._exit;
-            _autoIndentSize = options._autoIndentSize;
-            _remainingArgs = (options._remainingArgs.Length > 0) ? ArrayUtils.Copy(options._remainingArgs) : [];
-            _introspection = options._introspection;
-            _autoIndent = options._autoIndent;
-            _handleExceptions = options._handleExceptions;
-            _tabCompletion = options._tabCompletion;
-            _colorfulConsole = options._colorfulConsole;
-            _darkConsole = options._darkConsole;
-            _printUsage = options._printUsage;
-            _isMta = options._isMta;
+            Command = options.Command;
+            FileName = options.FileName;
+            PrintVersion = options.PrintVersion;
+            Exit = options.Exit;
+            AutoIndentSize = options.AutoIndentSize;
+            _remainingArgs = [..options._remainingArgs];
+            Introspection = options.Introspection;
+            AutoIndent = options.AutoIndent;
+            HandleExceptions = options.HandleExceptions;
+            TabCompletion = options.TabCompletion;
+            ColorfulConsole = options.ColorfulConsole;
+            DarkConsole = options.DarkConsole;
+            PrintUsage = options.PrintUsage;
+            IsMta = options.IsMta;
 #if FEATURE_REMOTING
-            _remoteRuntimeChannel = options._remoteRuntimeChannel;
+            RemoteRuntimeChannel = options.RemoteRuntimeChannel;
 #endif
         }
     }
