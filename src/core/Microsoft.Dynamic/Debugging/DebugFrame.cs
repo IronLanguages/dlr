@@ -50,6 +50,25 @@ namespace Microsoft.Scripting.Debugging {
             StackDepth = frameOrder;
         }
 
+        /// <summary>
+        ///   Creates the frame of code that runs in a generator of its own, which keeps the frame's location.
+        /// </summary>
+        /// <remarks>
+        ///   Unlike a synchronous frame, which switches to a generator only to change its location, such a frame is in its generator loop
+        ///   from the start: the generator reports its location, and changing the location is up to the generator. Used for traced async
+        ///   bodies, which run in their state machine (see <see cref="TracingStateMachine"/>).
+        /// </remarks>
+        internal DebugFrame(
+            DebugThread thread,
+            FunctionInfo funcInfo,
+            IRuntimeVariables liftedLocals,
+            int frameOrder,
+            IDebuggableGenerator generator)
+            : this(thread, funcInfo, liftedLocals, frameOrder) {
+            _generator = generator;
+            _inGeneratorLoop = true;
+        }
+
         #region Internal members
 
         /// <summary>
