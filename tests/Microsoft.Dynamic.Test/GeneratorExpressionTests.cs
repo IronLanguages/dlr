@@ -10,6 +10,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.Scripting.Ast;
 using Microsoft.Scripting.Debugging.CompilerServices;
 using Microsoft.Scripting.Generation;
+using Microsoft.Scripting.Runtime;
 
 using NUnit.Framework;
 
@@ -100,6 +101,57 @@ namespace Microsoft.Dynamic.Test {
 
             foreach (var enumerator in Compile(transformed)) {
                 test.AssertAssigned(enumerator(), rewriteAssignments, "original");
+            }
+        }
+
+        /// <summary>
+        ///   A generator mixing yields with and without a marker, as a traced async body mixes its debug points with its awaits: the
+        ///   value yielded and the marker of each yield (<see cref="int.MaxValue"/> for none).
+        /// </summary>
+        /// <remarks>
+        ///   It starts with a yield without a marker, as a body that awaits before its first debug point.
+        /// </remarks>
+        private static readonly (string Value, int Marker)[] s_mixedYields = [("a", int.MaxValue), ("b", 5), ("c", int.MaxValue), ("d", 9), ("e", int.MaxValue)];
+
+        private static IEnumerable<Func<IEnumerator<object>>> CompileMixedYields() {
+            var label = Expression.Label(typeof(object), "yield");
+            var yields = new List<Expression>();
+            foreach (var (value, marker) in s_mixedYields) {
+                yields.Add(marker == int.MaxValue
+                    ? AstUtils.YieldReturn(label, Expression.Constant(value))
+                    : AstUtils.YieldReturn(label, Expression.Constant(value), marker));
+            }
+            return Compile(Expression.Lambda<Func<IEnumerator<object>>>(AstUtils.Generator(label, Expression.Block(yields), typeof(IEnumerator<object>))));
+        }
+
+        [Test]
+        public void YieldMarkersOfMixedYields() {
+            foreach (var enumerator in CompileMixedYields()) {
+                IEnumerator<object> generator = enumerator();
+                foreach (var (value, marker) in s_mixedYields) {
+                    Assert.That(generator.MoveNext());
+                    Assert.That(generator.Current, Is.EqualTo(value));
+                    Assert.That(((IDebuggableGenerator)generator).YieldMarkerLocation, Is.EqualTo(marker), value);
+                }
+                Assert.That(generator.MoveNext(), Is.False);
+                Assert.That(((IDebuggableGenerator)generator).YieldMarkerLocation, Is.EqualTo(int.MaxValue));  // Finished
+            }
+        }
+
+        [Test]
+        public void SettingYieldMarkerLocationResumesPastTheMarkedYield() {
+            foreach (var enumerator in CompileMixedYields()) {
+                IEnumerator<object> generator = enumerator();
+                Assert.That(generator.MoveNext());
+                Assert.That(generator.MoveNext());
+                Assert.That(generator.Current, Is.EqualTo("b"));
+
+                // From the yield marked 5 to the one marked 9, skipping the unmarked one in between
+                ((IDebuggableGenerator)generator).YieldMarkerLocation = 9;
+                Assert.That(((IDebuggableGenerator)generator).YieldMarkerLocation, Is.EqualTo(9));
+                Assert.That(generator.MoveNext());
+                Assert.That(generator.Current, Is.EqualTo("e"));
+                Assert.That(generator.MoveNext(), Is.False);
             }
         }
     }
