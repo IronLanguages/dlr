@@ -21,8 +21,10 @@ namespace Microsoft.Scripting.Debugging {
     /// <remarks>
     ///   It sits between the body's state machine and its driver (<see cref="AsyncHelpers.DriveAsync"/> or
     ///   <c>AsyncHelpers.DriveAsyncEnumerable</c>), and is inserted only when the body is compiled for tracing
-    ///   (see <see cref="Microsoft.Scripting.Ast.AsyncDebugSupport"/>), so the drivers know nothing about tracing. It consumes the
-    ///   <see cref="DebugPoint"/>s that the instrumented body yields at its sequence points and passes everything else through.
+    ///   (see <see cref="Microsoft.Scripting.Ast.AsyncDebugSupport"/>), so the drivers know nothing about tracing. It consumes the debug
+    ///   points that the instrumented body yields at its sequence points, and passes everything else through. As in the debug generator
+    ///   of a synchronous frame, a debug point yields <see cref="DebugContext.DebugYieldValue"/>, with the cookie of its sequence point as
+    ///   yield marker.
     ///
     ///   <para>The body's frame lives exactly as long as the body runs, as for a generator in CPython: one <see cref="MoveNext"/> is one
     ///   resumption, so the frame is pushed and <c>call</c> fired when the body resumes, and <c>return</c> fired and the frame popped
@@ -35,27 +37,38 @@ namespace Microsoft.Scripting.Debugging {
     ///   to the body through the exception slot, the same way the driver delivers a faulted await, so it surfaces inside the body, where
     ///   the body's own <c>try</c> statements see it.</para>
     ///
-    ///   <para>The frame reports the body's location and its variables, which can be changed through it, 
-    ///   but its location cannot be changed.</para>
+    ///   <para>The frame reports the body's location and its variables, which can be changed through it. The frame runs the body in this
+    ///   state machine, a.k.a. its generator, which also changes the frame's location (see <see cref="IDebuggableGenerator.YieldMarkerLocation"/>).
+    ///   </para>
     /// </remarks>
-    internal sealed class TracingStateMachine : IEnumerator<object?> {
+    internal sealed class TracingStateMachine : IEnumerator<object?>, IDebuggableGenerator {
         // The entry sequence point is the location of the 'call' event, so it fires no 'line' event of its own (as in DebuggableLambdaBuilder).
         private const int EntryCookie = 0;
 
         private readonly IEnumerator<object?> _states;
         private readonly DebugContext _debugContext;
-        private readonly FrameRuntimeVariables _variables;
+        private readonly FunctionInfo _functionInfo;
+        private readonly IRuntimeVariables _variables;
         private readonly StrongBox<object?>? _resultSlot;
         private readonly StrongBox<Exception?> _exceptionSlot;
         private readonly bool _isAsyncEnumerable;
 
-        // The thread the frame is open on; null while the body is suspended.
-        private DefaultDebugThread? _thread;
+        // The cookie of the body's current sequence point: of the last debug point the body has reached, or of its entry point until it starts.
+        private int _location = EntryCookie;
 
-        /// <param name="states">The state machine of the instrumented body.</param>
+        // Whether the body is suspended at the debug point of its location, the only place where the location can be changed.
+        private bool _atDebugPoint;
+
+        // The thread the frame is open on; null while the body is suspended.
+        private DebugThread? _thread;
+
+        /// <param name="states">
+        ///   The state machine of the instrumented body, which is an <see cref="IDebuggableGenerator"/>, since its debug points carry yield
+        ///   markers.
+        /// </param>
         /// <param name="debugContext">The debug context the trace events are dispatched through.</param>
         /// <param name="functionInfo">
-        ///   The body's sequence points, indexed by the cookies of its <see cref="DebugPoint"/>s, and its variables, indexed like
+        ///   The body's sequence points, indexed by the cookies of its debug points, and its variables, indexed like
         ///   <paramref name="variables"/>.
         /// </param>
         /// <param name="resultSlot">Where the body leaves its return value on completion, or null if it has none (an async generator).</param>
@@ -68,9 +81,11 @@ namespace Microsoft.Scripting.Debugging {
         internal TracingStateMachine(IEnumerator<object?> states, DebugContext debugContext, FunctionInfo functionInfo,
                                      StrongBox<object?>? resultSlot, StrongBox<Exception?> exceptionSlot, bool isAsyncEnumerable,
                                      IRuntimeVariables variables) {
+            Debug.Assert(states is IDebuggableGenerator, "the debug points carry yield markers");
             _states = states;
             _debugContext = debugContext;
-            _variables = new FrameRuntimeVariables(functionInfo, variables);
+            _functionInfo = functionInfo;
+            _variables = variables;
             _resultSlot = resultSlot;
             _exceptionSlot = exceptionSlot;
             _isAsyncEnumerable = isAsyncEnumerable;
@@ -108,17 +123,19 @@ namespace Microsoft.Scripting.Debugging {
                 }
 
                 object? item = _states.Current;
-                if (item is not DebugPoint debugPoint) {
+                if (item != DebugContext.DebugYieldValue) {
                     if (!ResumesSynchronously(item)) {
                         Close(item is AwaitPoint awaitPoint ? awaitPoint.Task : item);
                     }
                     return true;
                 }
 
-                _variables.Marker = debugPoint.Cookie;
-                if (debugPoint.Cookie != EntryCookie) {
+                _location = ((IDebuggableGenerator)_states).YieldMarkerLocation;
+                if (_location != EntryCookie) {
                     // This resumes the body past a debug point, so, like the driver resuming it past an await, it always writes the slot.
+                    _atDebugPoint = true;
                     _exceptionSlot.Value = TryDispatch(TraceEventKind.TracePoint);
+                    _atDebugPoint = false;
                 }
             }
         }
@@ -131,6 +148,28 @@ namespace Microsoft.Scripting.Debugging {
 
         public void Dispose() {
             _states.Dispose();
+        }
+
+
+        /// <summary>
+        ///   The cookie of the body's current sequence point, which is the location of its frame.
+        /// </summary>
+        /// <remarks>
+        ///   The location can be changed while the body is suspended at a debug point, that is, by the handler of the debug point's
+        ///   <see cref="TraceEventKind.TracePoint"/> event. The body then resumes past the debug point of the new location instead of the
+        ///   one it is suspended at, so no event is dispatched for the new location. The body's state machine routes the resumption into the
+        ///   blocks of the new location and leaves the blocks of the old one, without running their <c>finally</c> blocks, as the debug
+        ///   generator of a synchronous frame does.
+        /// </remarks>
+        int IDebuggableGenerator.YieldMarkerLocation {
+            get => _location;
+            set {
+                if (!_atDebugPoint) {
+                    throw new InvalidOperationException("The location of an async body can only be changed while it is suspended at a debug point.");
+                }
+                ((IDebuggableGenerator)_states).YieldMarkerLocation = value;
+                _location = value;
+            }
         }
 
 
@@ -149,10 +188,11 @@ namespace Microsoft.Scripting.Debugging {
 
 
         private void Open() {
-            _thread = (DefaultDebugThread)_debugContext.GetCurrentThread();
-            _thread.LiftVariables(_variables);
+            DebugThread thread = _debugContext.GetCurrentThread();
+            thread.PushExistingFrame(new DebugFrame(thread, _functionInfo, _variables, thread.FrameCount, this));
+            _thread = thread;
 
-            // At the very first resumption the marker is the entry point, and the body yields it before reading the slot;
+            // At the very first resumption the location is the entry point, and the body yields it before reading the slot;
             // at later resumptions the body is resuming past a suspension and reads the slot immediately.
             if (TryDispatch(TraceEventKind.FrameEnter) is { } exception) {
                 _exceptionSlot.Value = exception;
@@ -181,7 +221,7 @@ namespace Microsoft.Scripting.Debugging {
 
 
         private void Dispatch(TraceEventKind kind, object? payload = null) {
-            _debugContext.DispatchDebugEvent(_thread!, _variables.Marker, kind, payload);
+            _debugContext.DispatchDebugEvent(_thread!, _location, kind, payload);
         }
 
 
@@ -193,54 +233,5 @@ namespace Microsoft.Scripting.Debugging {
                 return ex;
             }
         }
-
-
-        /// <summary>
-        ///   The runtime variables of the body's frame: the body's <see cref="FunctionInfo"/>, its current sequence point, and its variables.
-        /// </summary>
-        /// <remarks>
-        ///   Slot 0 is the <see cref="FunctionInfo"/> and slot 1 the marker, followed by the body's variables, which is the layout
-        ///   <see cref="DebugRuntimeVariables"/> expects (the same one a synchronous debuggable body lifts its locals in).
-        /// </remarks>
-        private sealed class FrameRuntimeVariables : IRuntimeVariables {
-            private readonly FunctionInfo _functionInfo;
-            private readonly IRuntimeVariables _variables;
-
-            internal FrameRuntimeVariables(FunctionInfo functionInfo, IRuntimeVariables variables) {
-                _functionInfo = functionInfo;
-                _variables = variables;
-            }
-
-            internal int Marker { get; set; }
-
-            public int Count => 2 + _variables.Count;
-
-            public object? this[int index] {
-                get => index switch {
-                    0 => _functionInfo,
-                    1 => Marker,
-                    _ => _variables[index - 2],
-                };
-                set {
-                    if (index == 1) {
-                        Marker = (int)value!;
-                    } else if (index > 1) {
-                        _variables[index - 2] = value;
-                    }
-                }
-            }
-        }
-    }
-
-
-    /// <summary>
-    ///   Marker that an async body compiled for tracing yields at each of its sequence points.
-    /// </summary>
-    /// <remarks>
-    ///   It is consumed by <see cref="TracingStateMachine"/>, so the driver never sees it. <see cref="Cookie"/> indexes the sequence points
-    ///   of the body's <see cref="FunctionInfo"/>.
-    /// </remarks>
-    internal sealed class DebugPoint(int cookie) {
-        public int Cookie { get; } = cookie;
     }
 }
