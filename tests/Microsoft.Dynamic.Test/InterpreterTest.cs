@@ -742,6 +742,10 @@ namespace Microsoft.Dynamic.Test {
                 }) {
                     var lambda = Expression.Lambda(Expression.Convert(call, typeof(object)), x, other);
                     AssertInterpretedMatchesCompiled(lambda, Pairs([null, value], [null, value, "other"]));
+
+                    // within a nested lambda, which captures the variables of the outer lambda
+                    var nested = Expression.Lambda(Expression.Invoke(Expression.Lambda<Func<object>>(Expression.Convert(call, typeof(object)))), x, other);
+                    AssertInterpretedMatchesCompiled(nested, Pairs([null, value], [null, value, "other"]));
                 }
             }
         }

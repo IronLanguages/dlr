@@ -1404,6 +1404,12 @@ namespace Microsoft.Scripting.Interpreter {
                 _forceCompile = true;
             }
 
+            // A null T? is a null reference, which has no methods to call, yet the methods which Nullable<T> inherits
+            // from object can be called on it (ToString, GetHashCode and Equals take it as an empty value).
+            if (node.Object is not null && TypeUtils.IsNullableType(node.Object.Type)) {
+                _forceCompile = true;
+            }
+
 
             if (!node.Method.IsStatic) {
                 Compile(node.Object!); // instance method calls have an instance
@@ -1413,12 +1419,7 @@ namespace Microsoft.Scripting.Interpreter {
                 Compile(arg);
             }
 
-            if (node.Object is not null && TypeUtils.IsNullableType(node.Object.Type)
-                && NullableObjectMethods.TryGetReplacement(node.Method, out MethodInfo? replacement)) {
-                EmitCall(replacement);
-            } else {
-                EmitCall(node.Method, parameters);
-            }
+            EmitCall(node.Method, parameters);
         }
 
         private static bool IsLiftedUnaryCall(UnaryExpression node, MethodInfo method) {
