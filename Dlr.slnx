@@ -40,6 +40,7 @@
     </Project>
     <Project Path="tests/HostingTest/HostingTest.csproj" />
     <Project Path="tests/Metadata/Metadata.csproj" />
+    <Project Path="tests/Microsoft.Dynamic.Interpreter.Test/Microsoft.Dynamic.Interpreter.Test.csproj" />
     <Project Path="tests/Microsoft.Dynamic.Test/Microsoft.Dynamic.Test.csproj" />
     <Project Path="tests/Microsoft.Scripting.Test/Microsoft.Scripting.Test.csproj" />
   </Folder>

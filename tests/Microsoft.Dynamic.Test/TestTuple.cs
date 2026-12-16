@@ -128,11 +128,39 @@ namespace Microsoft.Dynamic.Test {
 
             var tupleType = MutableTuple.MakeTupleType(args);
 
-            // these both fail - https://github.com/IronLanguages/dlr/issues/231
-            //Assert.AreEqual(MutableTuple.GetSize(tupleType), size);
-            //Assert.Throws<ArgumentException>(() => MutableTuple.GetAccessPath(tupleType, size).ToArray());
-            Assert.AreEqual(MutableTuple.GetSize(tupleType), size + 1);
-            Assert.Throws<InvalidOperationException>(() => MutableTuple.GetAccessPath(tupleType, size).ToArray());
+            Assert.AreEqual(size, MutableTuple.GetSize(tupleType));
+            Assert.Throws<ArgumentException>(() => MutableTuple.GetAccessPath(tupleType, size).ToArray());
+
+            // the inner tuple is a value, it must not be unpacked
+            object[] values = new object[size];
+            for (int i = 0; i < size; i++) {
+                values[i] = (i == 5) ? MutableTuple.MakeTuple(args[i], 1, 2) : (object)i;
+            }
+            Assert.That(MutableTuple.GetTupleValues(MutableTuple.MakeTuple(tupleType, values)), Is.EqualTo(values));
+        }
+
+        [TestCase(2)]
+        [TestCase(128)]
+        public void TestTupleOfTuplesSize(int innerSize) {
+            Type inner = MutableTuple.MakeTupleType(Enumerable.Repeat(typeof(int), innerSize).ToArray());
+
+            // only inner tuples, but not laid out as the nesting done by MakeTupleType
+            Assert.AreEqual(1, MutableTuple.GetSize(MutableTuple.MakeTupleType(inner)));
+            Assert.AreEqual(2, MutableTuple.GetSize(MutableTuple.MakeTupleType(typeof(int), inner)));
+            if (innerSize < MutableTuple.MaxSize) {
+                Assert.AreEqual(2, MutableTuple.GetSize(MutableTuple.MakeTupleType(inner, inner)));
+            }
+        }
+
+        [TestCase(129)]
+        [TestCase(136)]
+        [TestCase(256)]
+        [TestCase(1024)]
+        [TestCase(16384)]
+        public void TestLargeTupleSize(int size) {
+            Type tupleType = MutableTuple.MakeTupleType(Enumerable.Repeat(typeof(int), size).ToArray());
+
+            Assert.AreEqual(size, MutableTuple.GetSize(tupleType));
         }
 
         [Test]

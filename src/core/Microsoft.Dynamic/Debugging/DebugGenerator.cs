@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -21,7 +23,7 @@ namespace Microsoft.Scripting.Debugging {
         #region IEnumerator<T> Members
 
         public T Current {
-            get { return (T)((IEnumerator)this).Current; }
+            get { return (T)((IEnumerator)this).Current!; } // undefined unless MoveNext returned true, as for any IEnumerator<T>
         }
 
         #endregion
@@ -29,7 +31,7 @@ namespace Microsoft.Scripting.Debugging {
         #region IDisposable Members
 
         void IDisposable.Dispose() {
-            IDisposable innerDisposable = _frame.Generator as IDisposable;
+            IDisposable? innerDisposable = _frame.Generator as IDisposable;
             innerDisposable?.Dispose();
 
             GC.SuppressFinalize(this);
@@ -39,8 +41,8 @@ namespace Microsoft.Scripting.Debugging {
 
         #region IEnumerator Members
 
-        object IEnumerator.Current {
-            get { return ((IEnumerator)_frame.Generator).Current; }
+        object? IEnumerator.Current {
+            get { return ((IEnumerator?)_frame.Generator ?? throw new InvalidOperationException("The frame has no generator.")).Current; }
         }
 
         public bool MoveNext() {
@@ -73,7 +75,7 @@ namespace Microsoft.Scripting.Debugging {
         }
 
         public void Reset() {
-            ((IEnumerator)_frame.Generator).Reset();
+            ((IEnumerator?)_frame.Generator ?? throw new InvalidOperationException("The frame has no generator.")).Reset();
         }
 
         #endregion

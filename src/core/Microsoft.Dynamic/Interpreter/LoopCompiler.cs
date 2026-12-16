@@ -217,6 +217,14 @@ namespace Microsoft.Scripting.Interpreter {
                 if (left.Type != param.Type) {
                     Debug.Assert(left.Type == typeof(object));
 
+                    if (right is ConstantExpression constant) {
+                        // { left.Value = (object)right, right }, with the value boxed once, here, rather than at each assignment
+                        return Expression.Block(
+                            node.Update(left, Expression.Constant(constant.Value, typeof(object))),
+                            right
+                        );
+                    }
+
                     Expression rightVar;
                     if (right.NodeType != ExpressionType.Parameter) {
                         // { left.Value = (object)(rightVar = right), rightVar }
@@ -258,7 +266,8 @@ namespace Microsoft.Scripting.Interpreter {
         private Expression VisitVariable(ParameterExpression node, ExpressionAccess access) {
             ParameterExpression? box;
 
-            if ((_loopLocals ?? throw new NotImplementedException("Variable accessed outside of a block in a loop body")).Contains(node)) {
+            // _loopLocals is null before the first block, e.g. in a loop body which isn't a block
+            if (_loopLocals is not null && _loopLocals.Contains(node)) {
                 // local to the loop - not propagated in or out
                 return node;
             }

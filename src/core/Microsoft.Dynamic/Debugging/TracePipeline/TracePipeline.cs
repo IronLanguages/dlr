@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Diagnostics;
 using System.Threading;
@@ -18,7 +20,7 @@ namespace Microsoft.Scripting.Debugging {
     public sealed class TracePipeline : ITracePipeline, IDebugCallback {
         private readonly DebugContext _debugContext;
         private readonly ThreadLocal<DebugFrame> _traceFrame = new();
-        private ITraceCallback _traceCallback;
+        private ITraceCallback? _traceCallback;
         private bool _closed;
 
         private TracePipeline(DebugContext debugContext) {
@@ -51,7 +53,7 @@ namespace Microsoft.Scripting.Debugging {
             ContractUtils.Requires(sourceSpan != SourceSpan.Invalid && sourceSpan != SourceSpan.None, ErrorStrings.InvalidSourceSpan);
 
             // Find the thread object.  We also check if the current thread is in FrameExit traceback.
-            DebugFrame traceFrame = _traceFrame.Value;
+            DebugFrame? traceFrame = _traceFrame.Value;
             if (traceFrame is null) {
                 return false;
             }
@@ -60,16 +62,11 @@ namespace Microsoft.Scripting.Debugging {
             if (sequencePointIndex == Int32.MaxValue)
                 return false;
 
-            // Changing the location remaps the frame to a generator; a frame without a generator factory (a traced async body) cannot do that.
-            if (traceFrame.Generator is null && traceFrame.FunctionInfo.GeneratorFactory is null &&
-                (sequencePointIndex != traceFrame.CurrentSequencePointIndex || traceFrame.ThrownException is not null))
-                return false;
-
             traceFrame.CurrentSequencePointIndex = sequencePointIndex;
             return true;
         }
 
-        public ITraceCallback TraceCallback {
+        public ITraceCallback? TraceCallback {
             get {
                 VerifyNotClosed();
                 return _traceCallback;
@@ -84,8 +81,8 @@ namespace Microsoft.Scripting.Debugging {
 
         #region IDebugCallback
 
-        void IDebugCallback.OnDebugEvent(TraceEventKind kind, DebugThread thread, FunctionInfo functionInfo, int sequencePointIndex, int stackDepth, object payload) {
-            ITraceCallback traceCallback = _traceCallback;
+        void IDebugCallback.OnDebugEvent(TraceEventKind kind, DebugThread thread, FunctionInfo? functionInfo, int sequencePointIndex, int stackDepth, object? payload) {
+            ITraceCallback? traceCallback = _traceCallback;
 
             if (traceCallback is not null) {
                 // $TODO: what if the callback throws an exception? should we swallow it?
@@ -94,7 +91,7 @@ namespace Microsoft.Scripting.Debugging {
                     if (kind == TraceEventKind.FrameExit || kind == TraceEventKind.ThreadExit) {
                         traceCallback.OnTraceEvent(
                             kind,
-                            kind == TraceEventKind.FrameExit ? functionInfo.Name : null,
+                            kind == TraceEventKind.FrameExit ? (functionInfo ?? throw new ArgumentNullException(nameof(functionInfo))).Name : null,
                             null,
                             SourceSpan.None,
                             null,
@@ -102,6 +99,7 @@ namespace Microsoft.Scripting.Debugging {
                             functionInfo?.CustomPayload
                         );
                     } else {
+                        ContractUtils.RequiresNotNull(functionInfo, nameof(functionInfo)); // only a thread exit has no function
                         DebugFrame leafFrame = thread.GetLeafFrame();
                         _traceFrame.Value = leafFrame;
                         Debug.Assert(sequencePointIndex >= 0 && sequencePointIndex < functionInfo.SequencePoints.Length);
@@ -125,7 +123,7 @@ namespace Microsoft.Scripting.Debugging {
         #endregion
 
         private int GetSequencePointIndexForSourceSpan(string sourceFile, in SourceSpan sourceSpan, DebugFrame frame) {
-            DebugSourceFile debugSourceFile = _debugContext.Lookup(sourceFile);
+            DebugSourceFile? debugSourceFile = _debugContext.Lookup(sourceFile);
             if (debugSourceFile is null) {
                 return Int32.MaxValue;
             }

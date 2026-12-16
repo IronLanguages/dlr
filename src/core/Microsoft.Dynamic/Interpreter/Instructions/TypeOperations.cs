@@ -18,7 +18,8 @@ namespace Microsoft.Scripting.Interpreter {
             _creator = delegateCreator;
         }
 
-        public override int ConsumedStack => _creator.Interpreter?.ClosureSize ?? throw new NotImplementedException("Nested lambda that cannot be interpreted");
+        // a lambda which can't be interpreted has no interpreter and no closure: it is compiled on its own
+        public override int ConsumedStack => _creator.Interpreter?.ClosureSize ?? 0;
         public override int ProducedStack => 1;
 
         public override int Run(InterpretedFrame frame) {

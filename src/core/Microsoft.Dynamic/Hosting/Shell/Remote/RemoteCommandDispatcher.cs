@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 #if FEATURE_REMOTING
 
 using System;
@@ -23,7 +25,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
         /// </summary>
         internal const string OutputCompleteMarker = "{7FF032BB-DB03-4255-89DE-641CA195E5FA}";
 
-        private Thread _executingThread;
+        private Thread? _executingThread;
 
         public RemoteCommandDispatcher(ScriptScope scope) {
             ScriptScope = scope;
@@ -31,12 +33,12 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
 
         public ScriptScope ScriptScope { get; }
 
-        public object Execute(CompiledCode compiledCode, ScriptScope scope) {
+        public object? Execute(CompiledCode compiledCode, ScriptScope scope) {
             Debug.Assert(_executingThread is null);
             _executingThread = Thread.CurrentThread;
 
             try {
-                object result = compiledCode.Execute(scope);
+                object? result = compiledCode.Execute(scope);
 
                 Console.WriteLine(OutputCompleteMarker);
 
@@ -62,7 +64,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
         /// </summary>
         /// <returns>true if a Thread.Abort was actually called. false if there is no active call to Execute</returns>
         public bool AbortCommand() {
-            Thread executingThread = _executingThread;
+            Thread? executingThread = _executingThread;
             if (executingThread is null) {
                 return false;
             }
@@ -72,7 +74,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
         }
 
         // TODO: Figure out what is the right lifetime
-        public override object InitializeLifetimeService() {
+        public override object? InitializeLifetimeService() {
             return null;
         }
     }

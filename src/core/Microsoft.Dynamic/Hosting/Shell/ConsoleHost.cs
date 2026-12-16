@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -23,45 +25,48 @@ namespace Microsoft.Scripting.Hosting.Shell {
     /// </summary>
     public abstract class ConsoleHost {
         private int _exitCode;
-        private ConsoleHostOptionsParser _optionsParser;
-        private ScriptRuntime _runtime;
-        private ScriptEngine _engine;
-        private ConsoleOptions _consoleOptions;
-        private IConsole _console;
-        private CommandLine _commandLine;
+        private ConsoleHostOptionsParser? _optionsParser;
+        private ScriptRuntime? _runtime;
+        private ScriptEngine? _engine;
+        private ConsoleOptions? _consoleOptions;
+        private IConsole? _console;
+        private CommandLine? _commandLine;
 
-        public ConsoleHostOptions Options { get { return _optionsParser.Options; } }
-        public ScriptRuntimeSetup RuntimeSetup { get { return _optionsParser.RuntimeSetup; } }
+        public ConsoleHostOptions Options { get { return HostOptionsParser.Options; } }
+        public ScriptRuntimeSetup RuntimeSetup { get { return HostOptionsParser.RuntimeSetup; } }
 
-        public ScriptEngine Engine { get { return _engine; } protected set { _engine = value; } }
-        public ScriptRuntime Runtime { get { return _runtime; } protected set { _runtime = value; } }
+        public ScriptEngine? Engine { get { return _engine; } protected set { _engine = value; } }
+        public ScriptRuntime? Runtime { get { return _runtime; } protected set { _runtime = value; } }
         protected int ExitCode { get { return _exitCode; } set { _exitCode = value; } }
-        protected ConsoleHostOptionsParser ConsoleHostOptionsParser { get { return _optionsParser; } set { _optionsParser = value; } }
-        protected IConsole ConsoleIO { get { return _console; } set { _console = value; } }
-        protected CommandLine CommandLine { get { return _commandLine; } }
+        protected ConsoleHostOptionsParser? ConsoleHostOptionsParser { get { return _optionsParser; } set { _optionsParser = value; } }
+        protected IConsole? ConsoleIO { get { return _console; } set { _console = value; } }
+        protected CommandLine? CommandLine { get { return _commandLine; } }
+
+        private ConsoleHostOptionsParser HostOptionsParser { get { return _optionsParser ?? throw new InvalidOperationException("The console host has not been started."); } }
 
         /// <summary>
         /// Console Host entry-point .exe name.
         /// </summary>
         protected virtual string ExeName {
             get {
-                Assembly entryAssembly = Assembly.GetEntryAssembly();
+                Assembly? entryAssembly = Assembly.GetEntryAssembly();
                 
                 // Can be null if called from unmanaged code (VS integration scenario)
-                return entryAssembly is not null ? entryAssembly.GetName().Name : "ConsoleHost";
+                return entryAssembly is not null ? entryAssembly.GetName().Name! : "ConsoleHost"; // the name of a loaded assembly is never null
             }
         }
 
         #region Customization
 
         protected virtual void ParseHostOptions(string[] args) {
-            _optionsParser.Parse(args);
+            HostOptionsParser.Parse(args);
         }
 
         protected virtual ScriptRuntimeSetup CreateRuntimeSetup() {
             var setup = ScriptRuntimeSetup.ReadConfiguration();
 
-            string provider = Provider.AssemblyQualifiedName;
+            Type providerType = Provider ?? throw new InvalidOperationException("The console host does not specify a language provider.");
+            string? provider = providerType.AssemblyQualifiedName;
 
             if (!setup.LanguageSetups.Any(s => s.TypeName == provider)) {
                 var languageSetup = CreateLanguageSetup();
@@ -73,7 +78,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             return setup;
         }
 
-        protected virtual LanguageSetup CreateLanguageSetup() {
+        protected virtual LanguageSetup? CreateLanguageSetup() {
             return null;
         }
 
@@ -81,18 +86,18 @@ namespace Microsoft.Scripting.Hosting.Shell {
             get { return PlatformAdaptationLayer.Default; }
         }
 
-        protected virtual Type Provider {
+        protected virtual Type? Provider {
             get { return null; }
         }
 
         private string GetLanguageProvider(ScriptRuntimeSetup setup) {
             var providerType = Provider;
             if (providerType is not null) {
-                return providerType.AssemblyQualifiedName;
+                return providerType.AssemblyQualifiedName ?? throw new InvalidOperationException($"The language provider type '{providerType}' has no assembly-qualified name.");
             }
             
             if (Options.HasLanguageProvider) {
-                return Options.LanguageProvider;
+                return Options.LanguageProvider ?? throw new InvalidOptionException("No language specified.");
             }
 
             if (Options.RunFile is not null) {
@@ -115,10 +120,11 @@ namespace Microsoft.Scripting.Hosting.Shell {
             return new OptionsParser<ConsoleOptions>();
         }
 
-        protected virtual IConsole CreateConsole(ScriptEngine engine, CommandLine commandLine, ConsoleOptions options) {
+        protected virtual IConsole CreateConsole(ScriptEngine? engine, CommandLine? commandLine, ConsoleOptions options) {
             ContractUtils.RequiresNotNull(options, nameof(options));
 
             if (options.TabCompletion) {
+                ContractUtils.RequiresNotNull(commandLine, nameof(commandLine));
                 return CreateSuperConsole(commandLine, options);
             }
 
@@ -140,7 +146,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         /// <param name="exitCode">The caller can specify the exitCode corresponding to the event triggering
         /// the termination. This will be returned from CommandLine.Run</param>
         public virtual void Terminate(int exitCode) {
-            _commandLine.Terminate(exitCode);
+            (_commandLine ?? throw new InvalidOperationException("The command line has not been created.")).Terminate(exitCode);
         }
 
         /// <summary>
@@ -163,7 +169,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
             string provider = GetLanguageProvider(runtimeSetup);
 
-            LanguageSetup languageSetup = null;
+            LanguageSetup? languageSetup = null;
             foreach (var language in runtimeSetup.LanguageSetups) {
                 if (language.TypeName == provider) {
                     languageSetup = language;
@@ -171,7 +177,8 @@ namespace Microsoft.Scripting.Hosting.Shell {
             }
             if (languageSetup is null) {
                 // the language doesn't have a setup -> create a default one:
-                languageSetup = new LanguageSetup(Provider.AssemblyQualifiedName, Provider.Name);
+                Type providerType = Provider ?? throw new InvalidOperationException("The console host does not specify a language provider.");
+                languageSetup = new LanguageSetup(provider, providerType.Name); // provider is the AssemblyQualifiedName of providerType
                 runtimeSetup.LanguageSetups.Add(languageSetup);
             }
 
@@ -196,7 +203,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             return _exitCode;
         }
 
-        protected virtual ConsoleOptions ParseOptions(string/*!*/[]/*!*/ args, ScriptRuntimeSetup/*!*/ runtimeSetup, LanguageSetup/*!*/ languageSetup) {
+        protected virtual ConsoleOptions? ParseOptions(string[] args, ScriptRuntimeSetup runtimeSetup, LanguageSetup languageSetup) {
             var languageOptionsParser = CreateOptionsParser();
 
             try {
@@ -213,7 +220,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             Console.Error.WriteLine(e.Message);
         }
 
-        private static void InsertSearchPaths(IDictionary<string, object> options, ICollection<string> paths) {
+        private static void InsertSearchPaths(IDictionary<string, object>? options, ICollection<string>? paths) {
             if (options is not null && paths is not null && paths.Count > 0) {
                 var existingPaths = new List<string>(LanguageOptions.GetSearchPathsOption(options) ?? (IEnumerable<string>)ArrayUtils.EmptyStrings);
                 existingPaths.InsertRange(0, paths);
@@ -250,7 +257,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         public virtual void PrintLanguageHelp(StringBuilder output) {
             ContractUtils.RequiresNotNull(output, nameof(output));
 
-            CreateOptionsParser().GetHelp(out string commandLine, out string[,] options, out string[,] environmentVariables, out string comments);
+            CreateOptionsParser().GetHelp(out string? commandLine, out string[,]? options, out string[,]? environmentVariables, out string? comments);
 
             // only display language specific options if one or more optinos exists.
             if (commandLine is not null || options is not null || environmentVariables is not null || comments is not null) {
@@ -284,7 +291,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
         private void Execute() {
 #if FEATURE_APARTMENTSTATE
-            if (_consoleOptions.IsMta) {
+            if (_consoleOptions!.IsMta) { // set in Run before calling Execute
                 Thread thread = new Thread(ExecuteInternal);
 #pragma warning disable CA1416 // Validate platform compatibility
                 thread.SetApartmentState(ApartmentState.MTA);
@@ -299,6 +306,9 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
         protected virtual void ExecuteInternal() {
             Debug.Assert(_engine is not null);
+            if (_consoleOptions is null) {
+                throw new InvalidOperationException("The console options have not been parsed.");
+            }
 
             if (_consoleOptions.PrintVersion) {
                 PrintVersion();
@@ -329,7 +339,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         private void SetEnvironment() {
-            Debug.Assert(Options.EnvironmentVars is not null);
+            Assert.NotNull(Options.EnvironmentVars);
 
             foreach (string env in Options.EnvironmentVars) {
                 if (!String.IsNullOrEmpty(env)) {
@@ -341,17 +351,18 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes")]
         private int RunFile() {
-            Debug.Assert(_engine is not null);
+            Assert.NotNull(_engine);
 
             int result = 0;
             try {
-                return _engine.CreateScriptSourceFromFile(Options.RunFile).ExecuteProgram();
+                string runFile = Options.RunFile ?? throw new InvalidOperationException("No file to run has been specified.");
+                return _engine.CreateScriptSourceFromFile(runFile).ExecuteProgram();
 #if !FEATURE_PROCESS 
             } catch (ExitProcessException e) {
                 result = e.ExitCode;
 #endif
             } catch (Exception e) {
-                UnhandledException(Engine, e);
+                UnhandledException(_engine, e);
                 result = 1;
             } finally {
 #if FEATURE_REFEMIT
@@ -368,27 +379,28 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes")]
         private int RunCommandLine() {
-            Debug.Assert(_engine is not null);
+            Assert.NotNull(_engine);
+            Assert.NotNull(_consoleOptions); // checked in ExecuteInternal, the only caller
 
             _commandLine = CreateCommandLine();
 
-            _console ??= CreateConsole(Engine, _commandLine, _consoleOptions);
+            _console ??= CreateConsole(_engine, _commandLine, _consoleOptions);
 
             int? exitCodeOverride = null;
 
             try {
                 if (_consoleOptions.HandleExceptions) {
                     try {
-                        _commandLine.Run(Engine, _console, _consoleOptions);
+                        _commandLine.Run(_engine, _console, _consoleOptions);
                     } catch (Exception e) {
                         if (CommandLine.IsFatalException(e)) {
                             // Some exceptions are too dangerous to try to catch
                             throw;
                         }
-                        UnhandledException(Engine, e);
+                        UnhandledException(_engine, e);
                     }
                 } else {
-                    _commandLine.Run(Engine, _console, _consoleOptions);
+                    _commandLine.Run(_engine, _console, _consoleOptions);
                 }
             } finally {
 #if FEATURE_REFEMIT
@@ -416,13 +428,14 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         protected virtual void PrintVersion() {
-            Console.WriteLine("{0} {1} on {2}", Engine.Setup.DisplayName, Engine.LanguageVersion, GetRuntime());
+            ScriptEngine engine = Engine ?? throw new InvalidOperationException("The engine has not been created.");
+            Console.WriteLine("{0} {1} on {2}", engine.Setup.DisplayName, engine.LanguageVersion, GetRuntime());
         }
 
-        private static string GetRuntime() {
-            Type mono = typeof(object).Assembly.GetType("Mono.Runtime");
+        private static string? GetRuntime() {
+            Type? mono = typeof(object).Assembly.GetType("Mono.Runtime");
             return mono is not null ?
-                (string)mono.GetMethod("GetDisplayName", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null)
+                (string?)mono.GetMethod("GetDisplayName", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null) // Mono.Runtime defines GetDisplayName
                 : String.Format(CultureInfo.InvariantCulture, ".NET {0}", Environment.Version);
         }
 
@@ -430,17 +443,16 @@ namespace Microsoft.Scripting.Hosting.Shell {
             Console.Error.Write("Unhandled exception");
             Console.Error.WriteLine(':');
 
-            ExceptionOperations es = engine.GetService<ExceptionOperations>();
+            ExceptionOperations es = engine.GetService<ExceptionOperations>() ?? throw new InvalidOperationException("The engine does not provide exception operations.");
             Console.Error.WriteLine(es.FormatException(e));
         }
 
         protected static void PrintException(TextWriter output, Exception e) {
-            Debug.Assert(output is not null);
+            Assert.NotNull(output);
             ContractUtils.RequiresNotNull(e, nameof(e));
 
-            while (e is not null) {
-                output.WriteLine(e);
-                e = e.InnerException;
+            for (Exception? current = e; current is not null; current = current.InnerException) {
+                output.WriteLine(current);
             }
         }
     }

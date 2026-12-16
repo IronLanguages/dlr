@@ -14,10 +14,10 @@ namespace Microsoft.Scripting.Debugging {
         private readonly bool[] _traceLocations;
 
         internal FunctionInfo(
-            Delegate generatorFactory,
+            Delegate? generatorFactory,
             string name,
             DebugSourceSpan[] sequencePoints,
-            IList<VariableInfo>[] scopedVariables,
+            IList<VariableInfo>?[] scopedVariables,
             IList<VariableInfo> variables,
             object? customPayload) {
 
@@ -30,11 +30,11 @@ namespace Microsoft.Scripting.Debugging {
             _traceLocations = new bool[sequencePoints.Length];
         }
 
-        internal Delegate GeneratorFactory { get; }
+        internal Delegate? GeneratorFactory { get; }
 
         internal IList<VariableInfo> Variables { get; }
 
-        internal IList<VariableInfo>[] VariableScopeMap { get; }
+        internal IList<VariableInfo>?[] VariableScopeMap { get; }
 
         internal FunctionInfo? PreviousVersion { get; set; }
 

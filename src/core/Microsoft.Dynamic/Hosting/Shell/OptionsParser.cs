@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Runtime.Serialization;
@@ -15,8 +17,8 @@ namespace Microsoft.Scripting.Hosting.Shell {
     [Serializable]
     public class InvalidOptionException : Exception {
         public InvalidOptionException() { }
-        public InvalidOptionException(string message) : base(message) { }
-        public InvalidOptionException(string message, Exception inner) : base(message, inner) { }
+        public InvalidOptionException(string? message) : base(message) { }
+        public InvalidOptionException(string? message, Exception? inner) : base(message, inner) { }
 
 #if FEATURE_SERIALIZATION
         protected InvalidOptionException(SerializationInfo info, StreamingContext context) : base(info, context) { }
@@ -24,27 +26,31 @@ namespace Microsoft.Scripting.Hosting.Shell {
     }
 
     public abstract class OptionsParser {
-        private ScriptRuntimeSetup _runtimeSetup;
-        private LanguageSetup _languageSetup;
-        private PlatformAdaptationLayer _platform;
+        private ScriptRuntimeSetup? _runtimeSetup;
+        private LanguageSetup? _languageSetup;
+        private PlatformAdaptationLayer? _platform;
 
         private readonly List<string> _ignoredArgs = [];
-        private string[] _args;
+        private string[]? _args;
         private int _current = -1;
 
         protected OptionsParser() {
         }
 
         public ScriptRuntimeSetup RuntimeSetup {
-            get { return _runtimeSetup; }
+            get { return _runtimeSetup ?? throw new InvalidOperationException("No arguments are being parsed."); }
         }
 
         public LanguageSetup LanguageSetup {
-            get { return _languageSetup; }
+            get { return _languageSetup ?? throw new InvalidOperationException("No arguments are being parsed."); }
         }
 
         public PlatformAdaptationLayer Platform {
-            get { return _platform; }
+            get { return _platform ?? throw new InvalidOperationException("No arguments are being parsed."); }
+        }
+
+        private string[] Args {
+            get { return _args ?? throw new InvalidOperationException("No arguments are being parsed."); }
         }
 
         public abstract ConsoleOptions CommonConsoleOptions {
@@ -92,22 +98,22 @@ namespace Microsoft.Scripting.Hosting.Shell {
         protected abstract void ParseArgument(string arg);
 
         protected void IgnoreRemainingArgs() {
-            while (_current < _args.Length) {
-                _ignoredArgs.Add(_args[_current++]);
+            while (_current < Args.Length) {
+                _ignoredArgs.Add(Args[_current++]);
             }
         }
 
         protected string[] PopRemainingArgs() {
-            string[] result = ArrayUtils.ShiftLeft(_args, _current);
-            _current = _args.Length;
+            string[] result = ArrayUtils.ShiftLeft(Args, _current);
+            _current = Args.Length;
             return result;
         }
 
         protected string PeekNextArg() {
-            if (_current < _args.Length)
-                return _args[_current];
+            if (_current < Args.Length)
+                return Args[_current];
 
-            throw new InvalidOptionException($"Argument expected for the {(_current > 0 ? _args[_current - 1] : string.Empty)} option.");
+            throw new InvalidOptionException($"Argument expected for the {(_current > 0 ? Args[_current - 1] : string.Empty)} option.");
         }
 
         protected string PopNextArg() {
@@ -125,17 +131,17 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Performance", "CA1814:PreferJaggedArraysOverMultidimensional")] // TODO: fix
-        public abstract void GetHelp(out string commandLine, out string[,] options, out string[,] environmentVariables, out string comments);
+        public abstract void GetHelp(out string? commandLine, out string[,]? options, out string[,]? environmentVariables, out string? comments);
     }
 
     public class OptionsParser<TConsoleOptions> : OptionsParser
         where TConsoleOptions : ConsoleOptions, new() {
 
-        private TConsoleOptions _consoleOptions;
+        private TConsoleOptions? _consoleOptions;
 
 #if FEATURE_REFEMIT && DEBUG
         private bool _saveAssemblies = false;
-        private string _assembliesDir = null;
+        private string? _assembliesDir = null;
 #endif
 
         public TConsoleOptions ConsoleOptions {
@@ -222,7 +228,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             }
         }
 
-        protected virtual void HandleImplementationSpecificOption(string arg, string val) {
+        protected virtual void HandleImplementationSpecificOption(string arg, string? val) {
             switch (arg) {
                 case "PrivateBinding":
                     RuntimeSetup.PrivateBinding = true;
@@ -321,7 +327,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Performance", "CA1814:PreferJaggedArraysOverMultidimensional")] // TODO: fix
-        public override void GetHelp(out string commandLine, out string[,] options, out string[,] environmentVariables, out string comments) {
+        public override void GetHelp(out string commandLine, out string[,] options, out string[,] environmentVariables, out string? comments) {
             commandLine = "[options] [file|- [arguments]]";
 
             options = new string[,] {

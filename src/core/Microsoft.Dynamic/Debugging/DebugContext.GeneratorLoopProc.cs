@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections;
 using System.Diagnostics;
@@ -9,7 +11,7 @@ using System.Threading;
 
 namespace Microsoft.Scripting.Debugging.CompilerServices {
     public sealed partial class DebugContext {
-        private static object _debugYieldValue;
+        private static object? _debugYieldValue;
 
         internal static object DebugYieldValue {
             get {
@@ -18,12 +20,12 @@ namespace Microsoft.Scripting.Debugging.CompilerServices {
             }
         }
 
-        internal object GeneratorLoopProc(DebugFrame frame, out bool moveNext) {
-            Debug.Assert(frame.Generator is not null);
+        internal object? GeneratorLoopProc(DebugFrame frame, out bool moveNext) {
+            Utils.Assert.NotNull(frame.Generator);
 
             moveNext = true;
             bool skipTraceEvent = true;
-            object retVal;
+            object? retVal;
 
             if (frame.ForceSwitchToGeneratorLoop) {
                 // Reset ForceSwitchToGeneratorLoop flag
@@ -56,7 +58,7 @@ namespace Microsoft.Scripting.Debugging.CompilerServices {
                 // Advance to next yield
                 try {
                     moveNext = ((IEnumerator)frame.Generator).MoveNext();
-                    object current = ((IEnumerator)frame.Generator).Current;
+                    object? current = ((IEnumerator)frame.Generator).Current;
 
                     // Update the last known marker
                     if (frame.Generator.YieldMarkerLocation != Int32.MaxValue)

@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 #if FEATURE_REMOTING
 
 using System;
@@ -24,12 +26,12 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
     /// The RemoteConsoleHost listens to stdout of the remote runtime server and echos it locally to the user.
     /// </summary>
     public abstract class RemoteConsoleHost : ConsoleHost, IDisposable {
-        private Process _remoteRuntimeProcess;
-        internal RemoteCommandDispatcher _remoteCommandDispatcher;
+        private Process? _remoteRuntimeProcess;
+        internal RemoteCommandDispatcher? _remoteCommandDispatcher;
         private readonly string _channelName = RemoteConsoleHost.GetChannelName();
-        private IpcChannel _clientChannel;
+        private IpcChannel? _clientChannel;
         private readonly AutoResetEvent _remoteOutputReceived = new(false);
-        private ScriptScope _scriptScope;
+        private ScriptScope? _scriptScope;
 
         #region Private methods
 
@@ -113,7 +115,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
             Debug.Assert(((Process)sender).HasExited);
             Debug.Assert(sender == _remoteRuntimeProcess || _remoteRuntimeProcess is null);
 
-            EventHandler remoteRuntimeExited = RemoteRuntimeExited;
+            EventHandler? remoteRuntimeExited = RemoteRuntimeExited;
             remoteRuntimeExited?.Invoke(sender, args);
 
             // StartRemoteRuntimeProcess also blocks on this event. Signal it in case the 
@@ -121,7 +123,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
             _remoteOutputReceived.Set();
 
             // Nudge the ConsoleHost to exit the REPL loop
-            Terminate(_remoteRuntimeProcess.ExitCode);
+            Terminate((_remoteRuntimeProcess ?? throw new InvalidOperationException("The remote runtime process has been disposed.")).ExitCode);
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Security", "CA2109:ReviewVisibleEventHandlers")] // TODO: This is protected only for test code, which could be rewritten to not require this to be protected
@@ -130,19 +132,19 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
                 return;
             }
 
-            string output = eventArgs.Data as string;
+            string output = eventArgs.Data;
 
             if (output.Contains(RemoteCommandDispatcher.OutputCompleteMarker)) {
                 Debug.Assert(output == RemoteCommandDispatcher.OutputCompleteMarker);
                 _remoteOutputReceived.Set();
             } else {
-                ConsoleIO.WriteLine(output, Style.Out);
+                ConsoleIO!.WriteLine(output, Style.Out); // set in Run before the remote runtime is started
             }
         }
 
         private void OnErrorDataReceived(object sender, DataReceivedEventArgs eventArgs) {
             if (!String.IsNullOrEmpty(eventArgs.Data)) {
-                ConsoleIO.WriteLine((string)eventArgs.Data, Style.Error);
+                ConsoleIO!.WriteLine((string)eventArgs.Data, Style.Error); // set in Run before the remote runtime is started
             }
         }
 
@@ -159,23 +161,27 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
         }
 
         protected override CommandLine CreateCommandLine() {
-            return new RemoteConsoleCommandLine(_scriptScope, _remoteCommandDispatcher, _remoteOutputReceived);
+            return new RemoteConsoleCommandLine(
+                _scriptScope ?? throw new InvalidOperationException("The remote runtime has not been started."),
+                _remoteCommandDispatcher ?? throw new InvalidOperationException("The remote runtime has not been started."),
+                _remoteOutputReceived);
         }
 
-        public ScriptScope ScriptScope { get { return CommandLine.ScriptScope; } }
-        public Process RemoteRuntimeProcess { get { return _remoteRuntimeProcess; } }
+        public ScriptScope? ScriptScope { get { return (CommandLine ?? throw new InvalidOperationException("The command line has not been created.")).ScriptScope; } }
+        public Process? RemoteRuntimeProcess { get { return _remoteRuntimeProcess; } }
 
         // TODO: We have to catch all exceptions as we are executing user code in the remote runtime, and we cannot control what 
         // exception it may throw. This could be fixed if we built our own remoting channel which returned an error code
         // instead of propagating exceptions back from the remote runtime.
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes")]
         protected override void UnhandledException(ScriptEngine engine, Exception e) {
-            ((RemoteConsoleCommandLine)CommandLine).UnhandledExceptionWorker(e);
+            var commandLine = (RemoteConsoleCommandLine?)CommandLine ?? throw new InvalidOperationException("The command line has not been created.");
+            commandLine.UnhandledExceptionWorker(e);
         }
         /// <summary>
         /// Called if the remote runtime process exits by itself. ie. without the remote console killing it.
         /// </summary>
-        internal event EventHandler RemoteRuntimeExited;
+        internal event EventHandler? RemoteRuntimeExited;
 
         /// <summary>
         /// Allows the console to customize the environment variables, working directory, etc.
@@ -188,7 +194,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
         /// </summary>
         /// <returns>true if a Thread.Abort was actually called. false if there is no active call to Execute</returns>
         public bool AbortCommand() {
-            return _remoteCommandDispatcher.AbortCommand();
+            return (_remoteCommandDispatcher ?? throw new InvalidOperationException("The remote runtime has not been started.")).AbortCommand();
         }
 
         public override int Run(string[] args) {
@@ -207,7 +213,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
             ConsoleIO = CreateConsole(null, null, new ConsoleOptions());
 
             InitializeRemoteScriptEngine();
-            Runtime = Engine.Runtime;
+            Runtime = Engine!.Runtime; // set in InitializeRemoteScriptEngine
 
             ExecuteInternal();
 
@@ -257,11 +263,11 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
     public class RemoteRuntimeStartupException : Exception {
         public RemoteRuntimeStartupException() { }
 
-        public RemoteRuntimeStartupException(string message)
+        public RemoteRuntimeStartupException(string? message)
             : base(message) {
         }
 
-        public RemoteRuntimeStartupException(string message, Exception innerException)
+        public RemoteRuntimeStartupException(string? message, Exception? innerException)
             : base(message, innerException) {
         }
 

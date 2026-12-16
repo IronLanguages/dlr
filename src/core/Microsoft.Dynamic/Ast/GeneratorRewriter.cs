@@ -160,15 +160,15 @@ namespace Microsoft.Scripting.Ast {
         private YieldMarker GetYieldMarker(YieldExpression node) {
             YieldMarker result = new YieldMarker(_yields.Count + 1);
             _yields.Add(result);
+            // _debugCookies has an entry for each state before this one, as the states are handed out in order: index 0 is Finished.
             if (node.YieldMarker != -1) {
-                if (_debugCookies is null) {
-                    _debugCookies = new List<int>(1);
-                    _debugCookies.Add(Int32.MaxValue);
-                }
-                _debugCookies.Insert(result.State, node.YieldMarker);
+                // The states before this one have no marker: Finished, and the yields without a marker that come first (e.g. awaits)
+                _debugCookies ??= Enumerable.Repeat(Int32.MaxValue, result.State).ToList();
+                _debugCookies.Add(node.YieldMarker);
             } else {
-                _debugCookies?.Insert(result.State, Int32.MaxValue);
+                _debugCookies?.Add(Int32.MaxValue);
             }
+            Debug.Assert(_debugCookies is null || _debugCookies.Count == result.State + 1);
             return result;
         }
 

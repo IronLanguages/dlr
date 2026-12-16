@@ -452,7 +452,9 @@ namespace Microsoft.Scripting.Interpreter {
 
             if (member.Member is PropertyInfo pi) {
                 var method = pi.GetSetMethod(true)!; // Expression.Assign requires a writable property
-                Compile(member.Expression ?? throw new NotImplementedException("Assignment to a static property"));
+                if (member.Expression is not null) {
+                    Compile(member.Expression);
+                }
                 Compile(node.Right);
 
                 int start = Instructions.Count;
@@ -819,6 +821,10 @@ namespace Microsoft.Scripting.Interpreter {
                         return;
                     case ExpressionType.TypeAs:
                         CompileTypeAsExpression(node);
+                        return;
+                    case ExpressionType.ArrayLength:
+                        Compile(node.Operand);
+                        Instructions.EmitArrayLength();
                         return;
                     default:
                         throw new NotImplementedException(node.NodeType.ToString());
@@ -1285,7 +1291,16 @@ namespace Microsoft.Scripting.Interpreter {
                             int handlerLabel = Instructions.MarkRuntimeLabel();
                             int handlerStart = Instructions.Count;
 
+                            // the body can rethrow before its end:
+                            var faultException = Expression.Parameter(typeof(Exception));
+                            var faultLocal = _locals.DefineLocal(faultException, handlerStart);
+                            CompileSetVariable(faultException, false);
+                            _exceptionForRethrowStack.Push(faultException);
+
                             CompileAsVoidRemoveRethrow(handler.Body);
+
+                            _exceptionForRethrowStack.Pop();
+                            _locals.UndefineLocal(faultLocal, Instructions.Count);
                             Instructions.EmitLeaveFault(hasValue);
                             Instructions.MarkLabel(end);
 
@@ -1308,7 +1323,11 @@ namespace Microsoft.Scripting.Interpreter {
                     var parameter = handler.Variable ?? Expression.Parameter(handler.Test);
 
                     var local = _locals.DefineLocal(parameter, Instructions.Count);
-                    _exceptionForRethrowStack.Push(parameter);
+
+                    // rethrow throws the caught exception even if the handler assigns another one to its variable
+                    var caught = Expression.Parameter(handler.Test);
+                    var caughtLocal = _locals.DefineLocal(caught, Instructions.Count);
+                    _exceptionForRethrowStack.Push(caught);
 
                     // add a stack balancing nop instruction (exception handling pushes the current exception):
                     if (hasValue) {
@@ -1321,7 +1340,11 @@ namespace Microsoft.Scripting.Interpreter {
                     int handlerLabel = Instructions.MarkRuntimeLabel();
                     int handlerStart = Instructions.Count;
 
+                    // creates the box of a variable captured by a nested lambda, a new one on each execution
+                    Instructions.EmitInitializeLocal(local.Index, parameter.Type);
                     CompileSetVariable(parameter, true);
+                    CompileGetVariable(parameter);
+                    CompileSetVariable(caught, true);
                     Compile(handler.Body, !hasValue);
 
                     _exceptionForRethrowStack.Pop();
@@ -1333,6 +1356,7 @@ namespace Microsoft.Scripting.Interpreter {
 
                     PopLabelBlock(LabelScopeKind.Catch);
                 
+                    _locals.UndefineLocal(caughtLocal, Instructions.Count);
                     _locals.UndefineLocal(local, Instructions.Count);
                 }
             }
@@ -1598,6 +1622,16 @@ namespace Microsoft.Scripting.Interpreter {
             var node = (LambdaExpression)expr;
             var compiler = new LightCompiler(this);
             var creator = compiler.CompileTop(node);
+
+            if (compiler._forceCompile && compiler._locals.ClosureVariables is not null) {
+                // The nested lambda can't be interpreted and uses variables of this lambda or of an enclosing one,
+                // so it can only be compiled together with the lambda which declares them (the closure variables
+                // are also closure variables of this lambda, so the enclosing lambdas are told in turn).
+                // The instructions are discarded, only the stack depth has to remain consistent.
+                _forceCompile = true;
+                Instructions.EmitLoad(null);
+                return;
+            }
 
             if (compiler._locals.ClosureVariables is not null) {
                 foreach (ParameterExpression variable in compiler._locals.ClosureVariables.Keys) {

@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System.IO;
 
 namespace Microsoft.Scripting.Hosting.Shell {
@@ -21,7 +23,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         /// <returns>null if the input stream has been closed. A string with a command to execute otherwise.
         /// It can be a multi-line string which should be processed as block of statements
         /// </returns>
-        string ReadLine(int autoIndentSize);
+        string? ReadLine(int autoIndentSize);
 
         void Write(string text, Style style);
         void WriteLine(string text, Style style);

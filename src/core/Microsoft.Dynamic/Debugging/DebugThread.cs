@@ -2,9 +2,12 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 
 using Microsoft.Scripting.Debugging.CompilerServices;
 using Microsoft.Scripting.Utils;
@@ -21,7 +24,7 @@ namespace Microsoft.Scripting.Debugging {
 
         internal DebugContext DebugContext { get; }
 
-        internal Exception ThrownException { get; set; }
+        internal Exception? ThrownException { get; set; }
 
         internal bool IsCurrentThread {
             get 
@@ -36,11 +39,11 @@ namespace Microsoft.Scripting.Debugging {
 
         internal abstract IEnumerable<DebugFrame> Frames { get; }
         internal abstract DebugFrame GetLeafFrame();
-        internal abstract bool TryGetLeafFrame(ref DebugFrame frame);
+        internal abstract bool TryGetLeafFrame([NotNullWhen(true)] ref DebugFrame? frame);
         internal abstract int FrameCount { get; }
         internal abstract void PushExistingFrame(DebugFrame frame);
         internal abstract bool PopFrame();
-        internal abstract FunctionInfo GetLeafFrameFunctionInfo(out int stackDepth);
+        internal abstract FunctionInfo? GetLeafFrameFunctionInfo(out int stackDepth);
 
         #endregion
     }

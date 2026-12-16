@@ -101,22 +101,13 @@ namespace Microsoft.Scripting.Interpreter {
             LocalVariable result = new LocalVariable(_localCount++, false, false);
             _maxLocalCount = Math.Max(_localCount, _maxLocalCount);
 
-            VariableScope newScope;
-            if (_variables.TryGetValue(variable, out VariableScope? existing)) {
-                newScope = new VariableScope(result, start, existing);
-                existing.ChildScopes ??= new List<VariableScope>();
-                existing.ChildScopes.Add(newScope);
-            } else {
-                newScope = new VariableScope(result, start, null);
-            }
-
-            _variables[variable] = newScope;
+            _variables.TryGetValue(variable, out VariableScope? existing);
+            _variables[variable] = new VariableScope(result, start, existing);
             return new LocalDefinition(result.Index, variable);
         }
 
         public void UndefineLocal(LocalDefinition definition, int end) {
             var scope = _variables[definition.Parameter];
-            scope.Stop = end;
             if (scope.Parent is not null) {
                 _variables[definition.Parameter] = scope.Parent;
             } else {
@@ -133,17 +124,9 @@ namespace Microsoft.Scripting.Interpreter {
             Debug.Assert(!local.IsBoxed && !local.InClosure);
             _variables[variable].Variable.IsBoxed = true;
                 
-            int curChild = 0;
-            for (int i = scope.Start; i < scope.Stop && i < instructions.Count; i++) {
-                if (scope.ChildScopes is not null && scope.ChildScopes[curChild].Start == i) {
-                    // skip boxing in the child scope
-                    var child = scope.ChildScopes[curChild];
-                    i = child.Stop;
-
-                    curChild++;
-                    continue;
-                }
-
+            // Scopes nested in this one need no special treatment, even if they declare the same variable again:
+            // their locals have other indices, because this local is still in use there.
+            for (int i = scope.Start; i < instructions.Count; i++) {
                 instructions.SwitchToBoxed(local.Index, i);
             }
         }
@@ -207,14 +190,12 @@ namespace Microsoft.Scripting.Interpreter {
         }
 
         /// <summary>
-        /// Tracks where a variable is defined and what range of instructions it's used in
+        /// Tracks where a variable is defined
         /// </summary>
         private sealed class VariableScope {
             public readonly int Start;
-            public int Stop = Int32.MaxValue;
             public readonly LocalVariable Variable;
             public readonly VariableScope? Parent;
-            public List<VariableScope>? ChildScopes;
 
             public VariableScope(LocalVariable variable, int start, VariableScope? parent) {
                 Variable = variable;

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Dynamic;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -49,9 +50,37 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
+        [Test]
+        public void RethrowTest() {
+            var ex = Expression.Variable(typeof(Exception), "ex");
+            var replacement = Expression.Constant(new Exception("replacement"));
+            Expression Throw(string message) => Expression.Throw(Expression.Constant(new Exception(message)), typeof(string));
+            // a handler without a variable which ends with a rethrow is compiled like a fault block
+            Expression RethrowEarly() => Expression.TryCatch(Throw("inner"), Expression.Catch(typeof(Exception), Expression.Block(
+                Expression.IfThen(Expression.Constant(true), Expression.Rethrow()),
+                Expression.Rethrow(typeof(string))
+            )));
+
+            foreach (Expression body in new Expression[] {
+                // the handler assigns another exception to its variable
+                Expression.TryCatch(Throw("caught"), Expression.Catch(ex, Expression.Block(
+                    Expression.Assign(ex, replacement),
+                    Expression.Rethrow(typeof(string))
+                ))),
+                RethrowEarly(),
+                // within another handler
+                Expression.TryCatch(Throw("outer"), Expression.Catch(ex, RethrowEarly())),
+            }) {
+                // the message of the rethrown exception
+                var lambda = Expression.Lambda(Expression.TryCatch(body, Expression.Catch(ex, Expression.Property(ex, nameof(Exception.Message)))));
+                AssertInterpretedMatchesCompiled(lambda, [[]]);
+            }
+        }
+
         public class Counter {
             public int Field;
             public int Property { get; set; }
+            public static int StaticProperty { get; set; }
         }
 
         [Test]
@@ -84,6 +113,44 @@ namespace Microsoft.Dynamic.Test {
                     Expression.Invoke(increment),
                     x
                 ), x), 5);
+        }
+
+        [Test]
+        public void CapturedShadowedVariableTest() {
+            // a variable captured by a nested lambda after an inner block has declared it again
+            var x = Expression.Variable(typeof(int), "x");
+            var y = Expression.Variable(typeof(int), "y");
+            var getX = Expression.Lambda<Func<int>>(x);
+            Expression Shadow() => Expression.Block(new[] { x }, Expression.Assign(x, Expression.Constant(2)));
+
+            foreach (Expression[] body in new[] {
+                new Expression[] { Shadow(), Expression.Assign(x, Expression.Constant(5)), Expression.Invoke(getX) },
+                // accesses right after the inner blocks
+                new Expression[] { Shadow(), Expression.Assign(y, x), Shadow(), Expression.Add(Expression.Invoke(getX), y) },
+                new Expression[] { Shadow(), Expression.Assign(y, x), Expression.Add(Expression.Invoke(getX), y) },
+                new Expression[] { Shadow(), Shadow(), Expression.PreIncrementAssign(x), Expression.Invoke(getX) },
+            }) {
+                var block = Expression.Block(new[] { x, y }, new Expression[] { Expression.Assign(x, Expression.Constant(1)) }.Concat(body));
+                AssertInterpretedMatchesCompiled(Expression.Lambda(block), [[]]);
+            }
+        }
+
+        [Test]
+        public void StaticPropertyAssignmentTest() {
+            var x = Expression.Parameter(typeof(int), "x");
+            var property = Expression.Property(null, typeof(Counter), nameof(Counter.StaticProperty));
+            // the property keeps its value between the runs
+            var reset = Expression.Assign(property, Expression.Constant(1));
+
+            foreach (Expression assignment in new Expression[] {
+                Expression.Assign(property, x),
+                Expression.AddAssign(property, x),
+                Expression.PostIncrementAssign(property),
+            }) {
+                // both the value of the assignment and the value of the property afterwards
+                AssertSameOutcome(Expression.Lambda<Func<int, int>>(Expression.Block(reset, assignment), x), 5);
+                AssertSameOutcome(Expression.Lambda<Func<int, int>>(Expression.Block(reset, assignment, property), x), 5);
+            }
         }
 
         public struct Point {
@@ -147,6 +214,24 @@ namespace Microsoft.Dynamic.Test {
                 ), x);
 
             Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(1m), Is.EqualTo(lambda.Compile()(1m)));
+        }
+
+        public enum LongEnum : long { None }
+
+        [TestCase(typeof(DayOfWeek))]
+        [TestCase(typeof(LongEnum))]
+        public void DefaultEnumTest(Type type) {
+            var local = Expression.Variable(type, "local");
+
+            foreach (Expression body in new Expression[] {
+                Expression.Default(type),
+                // uninitialized variables
+                Expression.Block(new[] { local }, local),
+                Expression.Block(new[] { local }, Expression.Invoke(Expression.Lambda(local))),
+            }) {
+                // boxed to observe the type of the value
+                AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Convert(body, typeof(object))), [[]]);
+            }
         }
 
         public class TestGc {
@@ -293,6 +378,15 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
+        [TestCase(typeof(int))]
+        [TestCase(typeof(string))]
+        [TestCase(typeof(DayOfWeek?))]
+        public void ArrayLengthTest(Type elementType) {
+            var array = Expression.Parameter(elementType.MakeArrayType(), "array");
+            AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.ArrayLength(array), array),
+                [[null], [Array.CreateInstance(elementType, 0)], [Array.CreateInstance(elementType, 3)]]);
+        }
+
         public struct MutableStruct {
             public int Field;
             public int Property { get; set; }
@@ -425,6 +519,27 @@ namespace Microsoft.Dynamic.Test {
                 ));
 
             foreach (int threshold in new[] { 0, int.MaxValue }) {
+                Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda, threshold)(), Is.EqualTo(lambda.Compile()()));
+            }
+        }
+
+        [Test]
+        public void LoopBodyWithoutBlockTest() {
+            // the loop body reads and writes a variable of the lambda outside of any block
+            var i = Expression.Variable(typeof(int), "i");
+            var done = Expression.Label("done");
+            var lambda = Expression.Lambda<Func<int>>(
+                Expression.Block(new[] { i },
+                    Expression.Loop(
+                        Expression.IfThenElse(Expression.LessThan(i, Expression.Constant(100)),
+                            Expression.PreIncrementAssign(i),
+                            Expression.Break(done)
+                        ), done),
+                    i
+                ));
+
+            // with a threshold of 1, the loop is compiled synchronously at its second iteration
+            foreach (int threshold in new[] { 1, int.MaxValue }) {
                 Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda, threshold)(), Is.EqualTo(lambda.Compile()()));
             }
         }
@@ -646,6 +761,55 @@ namespace Microsoft.Dynamic.Test {
             foreach (string member in new[] { "HasValue", "Value" }) {
                 var body = Expression.Convert(Expression.Property(x, member), typeof(object));
                 AssertInterpretedMatchesCompiled(Expression.Lambda(body, x), [[null], [value]]);
+            }
+        }
+
+        [TestCase(typeof(sbyte))]
+        [TestCase(typeof(byte))]
+        [TestCase(typeof(short))]
+        [TestCase(typeof(ushort))]
+        [TestCase(typeof(int))]
+        [TestCase(typeof(uint))]
+        [TestCase(typeof(long))]
+        [TestCase(typeof(ulong))]
+        [TestCase(typeof(byte?))]
+        [TestCase(typeof(int?))]
+        [TestCase(typeof(long?))]
+        [TestCase(typeof(ulong?))]
+        public void NewArrayBoundsTest(Type boundType) {
+            // the bounds can be of any integer type, nullable or not
+            Type underlyingType = Nullable.GetUnderlyingType(boundType) ?? boundType;
+            var argSets = new List<object[]>();
+            foreach (long value in new[] { 0, 3, -1, int.MaxValue + 1L }) {
+                try {
+                    argSets.Add([Convert.ChangeType(value, underlyingType)]);
+                } catch (OverflowException) { }
+            }
+            if (underlyingType != boundType) {
+                argSets.Add([null]);
+            }
+
+            var bound = Expression.Parameter(boundType, "bound");
+            foreach (int rank in new[] { 1, 2 }) {
+                var newArray = Expression.NewArrayBounds(typeof(int), Enumerable.Repeat<Expression>(bound, rank));
+                AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Property(newArray, nameof(Array.Length)), bound), argSets);
+            }
+        }
+
+        // From dotnet/runtime's BinaryOperationTests.BinaryCallSiteBinder_DynamicExpression (System.Linq.Expressions tests)
+        [Test]
+        public void DynamicExpressionTest() {
+            var expression = Expression.Dynamic(new AddInt32Binder(), typeof(object), Expression.Constant(40, typeof(object)), Expression.Constant(2, typeof(object)));
+            AssertInterpretedMatchesCompiled(Expression.Lambda(expression), [[]]);
+        }
+
+        private class AddInt32Binder : BinaryOperationBinder {
+            public AddInt32Binder() : base(ExpressionType.Add) { }
+
+            public override DynamicMetaObject FallbackBinaryOperation(DynamicMetaObject target, DynamicMetaObject arg, DynamicMetaObject errorSuggestion) {
+                return new DynamicMetaObject(
+                    Expression.Convert(Expression.Add(Expression.Convert(target.Expression, typeof(int)), Expression.Convert(arg.Expression, typeof(int))), typeof(object)),
+                    BindingRestrictions.GetTypeRestriction(target.Expression, typeof(int)).Merge(BindingRestrictions.GetTypeRestriction(arg.Expression, typeof(int))));
             }
         }
 
@@ -880,6 +1044,48 @@ namespace Microsoft.Dynamic.Test {
             Assert.That(interpreted(null), Is.EqualTo(104L));
         }
 
+        public static void AddTen(ref int value) => value += 10;
+
+        [Test]
+        public void NestedLambdaWhichHasToBeCompiledTest() {
+            // arguments passed by reference and methods of value types can't be interpreted
+            var i = Expression.Variable(typeof(int), "i");
+            var date = Expression.Variable(typeof(DateTime), "date");
+            var addTen = Expression.Call(typeof(InterpreterTest).GetMethod(nameof(AddTen)), i);
+            var parse = Expression.Call(typeof(int), nameof(int.TryParse), null, Expression.Constant("7"), i);
+            var nextYear = Expression.Call(date, nameof(DateTime.AddYears), null, Expression.Constant(1));
+            var local = Expression.Lambda<Func<int>>(Expression.Block(new[] { i }, addTen, i));
+
+            // An enclosing lambda is only compiled when the nested lambda uses its variables
+            // (or those of a lambda which encloses it), otherwise the nested lambda is compiled on its own.
+            foreach ((Expression body, bool interpreted) in new (Expression, bool)[] {
+                (Expression.Invoke(local), true),
+                // two levels down
+                (Expression.Invoke(Expression.Lambda<Func<int>>(Expression.Invoke(local))), true),
+                // variables of the outer lambda
+                (Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Action>(addTen)), i), false),
+                (Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Func<bool>>(parse)), i), false),
+                (Expression.Block(new[] { date }, Expression.Property(Expression.Invoke(Expression.Lambda<Func<DateTime>>(nextYear)), nameof(DateTime.Year))), false),
+                // a variable of the outer lambda used through an intermediate lambda: they are all compiled
+                (Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Action>(Expression.Invoke(Expression.Lambda<Action>(addTen)))), i), false),
+                // a variable of the intermediate lambda: only the intermediate lambda is compiled
+                (Expression.Invoke(Expression.Lambda<Func<int>>(Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Action>(addTen)), i))), true),
+            }) {
+                var lambda = Expression.Lambda(body);
+                AssertInterpretedMatchesCompiled(lambda, [[]]);
+
+                var interpretedDelegate = Scripting.Generation.CompilerHelpers.LightCompile(lambda, int.MaxValue);
+                Assert.That(interpretedDelegate.Target is Scripting.Interpreter.LightLambda, Is.EqualTo(interpreted), body.ToString());
+            }
+
+            // the intermediate lambda of the last case is compiled
+            var intermediate = Expression.Lambda<Func<int>>(Expression.Block(new[] { i }, Expression.Invoke(Expression.Lambda<Action>(addTen)), i));
+            var outer = Expression.Lambda<Func<Func<int>>>(intermediate);
+            var createIntermediate = (Func<Func<int>>)Scripting.Generation.CompilerHelpers.LightCompile(outer, int.MaxValue);
+            Assert.That(createIntermediate.Target, Is.InstanceOf<Scripting.Interpreter.LightLambda>());
+            Assert.That(createIntermediate().Target, Is.Not.InstanceOf<Scripting.Interpreter.LightLambda>());
+        }
+
         private sealed class IdentityBinder : CallSiteBinder {
             public override Expression Bind(object[] args, System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression> parameters, LabelTarget returnLabel)
                 => Expression.Return(returnLabel, parameters[0]);
@@ -961,6 +1167,69 @@ namespace Microsoft.Dynamic.Test {
             } catch (Exception e) {
                 return $"{e.GetType().Name}: {e.Message}";
             }
+        }
+
+        [Test]
+        public void CapturedCatchVariableTest() {
+            var ex = Expression.Variable(typeof(Exception), "ex");
+            var message = Expression.Property(ex, nameof(Exception.Message));
+            var getMessage = Expression.Lambda<Func<string>>(message);
+            var replace = Expression.Lambda<Action>(Expression.Assign(ex, Expression.Constant(new Exception("replaced"))));
+            var captured = Expression.Variable(typeof(Func<string>), "captured");
+
+            Expression Catch(string thrown, params Expression[] handler) => Expression.TryCatch(
+                Expression.Throw(Expression.Constant(new Exception(thrown)), typeof(string)),
+                Expression.Catch(ex, Expression.Block(handler))
+            );
+
+            foreach (Expression body in new Expression[] {
+                // read by the nested lambda
+                Catch("thrown", Expression.Invoke(getMessage)),
+                // assigned by the nested lambda
+                Catch("thrown", Expression.Invoke(replace), message),
+                // assigned after the nested lambda is created
+                Catch("thrown",
+                    Expression.Assign(captured, getMessage),
+                    Expression.Assign(ex, Expression.Constant(new Exception("replaced"))),
+                    Expression.Invoke(captured)
+                ),
+                // each execution of the handler has its own variable
+                Expression.Block(
+                    Expression.Assign(captured, Expression.Lambda<Func<string>>(Catch("first", Expression.Assign(captured, getMessage), message))),
+                    Expression.Invoke(captured),
+                    Expression.Invoke(captured)
+                ),
+            }) {
+                AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Block(new[] { captured }, body)), [[]]);
+            }
+        }
+
+        [Test]
+        public void CapturedCatchVariableInLoopTest() {
+            // each execution of the handler has its own variable
+            var i = Expression.Variable(typeof(int), "i");
+            var ex = Expression.Variable(typeof(Exception), "ex");
+            var messages = Expression.Variable(typeof(List<Func<string>>), "messages");
+            var done = Expression.Label("done");
+
+            var lambda = Expression.Lambda<Func<List<Func<string>>>>(Expression.Block(new[] { i, messages },
+                Expression.Assign(messages, Expression.New(typeof(List<Func<string>>))),
+                Expression.Loop(Expression.Block(
+                    Expression.IfThen(Expression.Equal(i, Expression.Constant(3)), Expression.Break(done)),
+                    Expression.TryCatch(
+                        Expression.Throw(Expression.New(
+                            typeof(Exception).GetConstructor(new[] { typeof(string) }),
+                            Expression.Call(i, nameof(int.ToString), null))),
+                        Expression.Catch(ex, Expression.Call(messages, nameof(List<Func<string>>.Add), null,
+                            Expression.Lambda<Func<string>>(Expression.Property(ex, nameof(Exception.Message)))))
+                    ),
+                    Expression.PreIncrementAssign(i)
+                ), done),
+                messages
+            ));
+
+            var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda, int.MaxValue);
+            Assert.That(interpreted().Select(f => f()), Is.EqualTo(lambda.Compile()().Select(f => f())));
         }
 
         // The lambda returns the log the body appends to, unless an exception escapes.
@@ -1324,6 +1593,33 @@ namespace Microsoft.Dynamic.Test {
 
             Assert.That(RunAndAbort(lambda, started), Is.EqualTo("caught"));
             Assert.That(log, Is.EqualTo(new[] { "finally" }));
+        }
+
+        // Runs in a new application domain, where the instruction factories have not been initialized yet.
+        public sealed class InstructionFactoryInitialization : MarshalByRefObject {
+            public int RunNewObjectArray() {
+                // initializes InstructionFactory<object> first, as InstructionList.EmitGetArrayItem can
+                if (Scripting.Interpreter.InstructionFactory<object>.Factory is null) {
+                    return -1;
+                }
+
+                var lambda = Expression.Lambda<Func<object[]>>(Expression.NewArrayInit(typeof(object), Expression.Constant("a"), Expression.Constant("b")));
+                return Scripting.Generation.CompilerHelpers.LightCompile(lambda)().Length;
+            }
+        }
+
+        [Test]
+        public void InstructionFactoryInitializationTest() {
+            // Mono initializes InstructionFactory while it initializes InstructionFactory<object>,
+            // which must not leave the factory for object missing.
+            var domain = AppDomain.CreateDomain(nameof(InstructionFactoryInitializationTest), null, AppDomain.CurrentDomain.SetupInformation);
+            try {
+                var test = (InstructionFactoryInitialization)domain.CreateInstanceAndUnwrap(
+                    typeof(InstructionFactoryInitialization).Assembly.FullName, typeof(InstructionFactoryInitialization).FullName);
+                Assert.That(test.RunNewObjectArray(), Is.EqualTo(2));
+            } finally {
+                AppDomain.Unload(domain);
+            }
         }
 #endif
 

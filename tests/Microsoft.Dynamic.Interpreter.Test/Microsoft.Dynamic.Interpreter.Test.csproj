@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net472;net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <!-- Output to local bin directory: xunit.v3's test platform assemblies would conflict with the NUnit projects' -->
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <IsPackable>false</IsPackable>
+    <Nullable>annotations</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Microsoft.Dynamic.Interpreter.Test</InterceptorsNamespaces>
+    <MeziantouPolyfill_IncludedPolyfills>
+      M:System.OperatingSystem.IsLinux;
+      M:System.OperatingSystem.IsMacOS;
+      M:System.OperatingSystem.IsWindows;
+      M:System.String.StartsWith(System.Char);
+    </MeziantouPolyfill_IncludedPolyfills>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Generator/**" />
+    <None Remove="Generator/**" />
+    <EmbeddedResource Include="ExpectedFailures.txt" LogicalName="ExpectedFailures.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\core\Microsoft.Dynamic\Microsoft.Dynamic.csproj" />
+    <ProjectReference Include="Generator\Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
+    <PackageReference Include="Meziantou.Polyfill" Version="1.0.173">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+</Project>

@@ -2,8 +2,11 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -16,25 +19,26 @@ namespace Microsoft.Scripting.Hosting.Shell {
     /// Command line hosting service.
     /// </summary>
     public class CommandLine {
-        private LanguageContext _language;
-        private IConsole _console;
-        private ConsoleOptions _options;
-        private ScriptScope _scope;
-        private ScriptEngine _engine;
-        private ICommandDispatcher _commandDispatcher;
+        private LanguageContext? _language;
+        private IConsole? _console;
+        private ConsoleOptions? _options;
+        private ScriptScope? _scope;
+        private ScriptEngine? _engine;
+        private ICommandDispatcher? _commandDispatcher;
         private int? _terminatingExitCode;
         private int _exitCode = 1;
 
-        protected IConsole Console { get { return _console; } }
-        protected ConsoleOptions Options { get { return _options; } }
-        protected ScriptEngine Engine { get { return _engine; } }
-        public ScriptScope ScriptScope { get { return _scope; } protected set { _scope = value; } }
+        protected IConsole Console { get { return _console ?? throw new InvalidOperationException("The command line is not running."); } }
+        protected ConsoleOptions Options { get { return _options ?? throw new InvalidOperationException("The command line is not running."); } }
+        protected ScriptEngine Engine { get { return _engine ?? throw new InvalidOperationException("The command line is not running."); } }
+        public ScriptScope? ScriptScope { get { return _scope; } protected set { _scope = value; } }
         public int ExitCode { get { return _exitCode; } protected set { _exitCode = value; } }
 
         /// <summary>
         /// Scope is not remotable, and this only works in the same AppDomain.
         /// </summary>
-        protected Scope Scope { 
+        [DisallowNull]
+        protected Scope? Scope {
             get {
                 if (_scope is null) {
                     return null;
@@ -42,21 +46,23 @@ namespace Microsoft.Scripting.Hosting.Shell {
                 return HostingHelpers.GetScope(_scope); 
             }
             set {
-                _scope = HostingHelpers.CreateScriptScope(_engine, value);
+                _scope = HostingHelpers.CreateScriptScope(Engine, value);
             }
         }
         
         protected LanguageContext Language {
             get {
                 // LanguageContext is not remotable, and this only works in the same AppDomain.
-                _language ??= HostingHelpers.GetLanguageContext(_engine);
+                _language ??= HostingHelpers.GetLanguageContext(Engine);
                 return _language;
             }
         }
 
+        private ScriptScope CurrentScope { get { return _scope ?? throw new InvalidOperationException("The command line has no scope."); } }
+
         protected virtual string Prompt { get { return ">>> "; } }
         public virtual string PromptContinuation { get { return "... "; } }
-        protected virtual string Logo { get { return null; } }
+        protected virtual string? Logo { get { return null; } }
 
         protected virtual void Initialize() {
             _commandDispatcher ??= CreateCommandDispatcher();
@@ -122,15 +128,15 @@ namespace Microsoft.Scripting.Hosting.Shell {
         protected virtual int Run() {
             int result;
 
-            if (_options.Command is not null) {
-                result = RunCommand(_options.Command);
-            } else if (_options.FileName is not null) {
-                result = RunFile(_options.FileName);
+            if (Options.Command is not null) {
+                result = RunCommand(Options.Command);
+            } else if (Options.FileName is not null) {
+                result = RunFile(Options.FileName);
             } else {
                 return RunInteractive();
             }
 
-            if (_options.Introspection) {
+            if (Options.Introspection) {
                 return RunInteractiveLoop();
             }
 
@@ -140,18 +146,18 @@ namespace Microsoft.Scripting.Hosting.Shell {
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes")]
         protected virtual void Shutdown() {
             try {
-                _engine.Runtime.Shutdown();
+                Engine.Runtime.Shutdown();
             } catch (Exception e) {
                 UnhandledException(e);
             }
         }
 
         protected virtual int RunFile(string fileName) {
-            return RunFile(_engine.CreateScriptSourceFromFile(fileName));
+            return RunFile(Engine.CreateScriptSourceFromFile(fileName));
         }
 
         protected virtual int RunCommand(string command) {
-            return RunFile(_engine.CreateScriptSourceFromString(command, SourceCodeKind.Statements));
+            return RunFile(Engine.CreateScriptSourceFromString(command, SourceCodeKind.Statements));
         }
 
         /// <summary>
@@ -176,7 +182,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
         protected void PrintLogo() {
             if (Logo is not null) {
-                _console.Write(Logo, Style.Out);
+                Console.Write(Logo, Style.Out);
             }
         }
 
@@ -200,10 +206,10 @@ namespace Microsoft.Scripting.Hosting.Shell {
         /// </summary>
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes")]
         protected virtual int RunInteractiveLoop() {
-            _scope ??= _engine.CreateScope();
+            _scope ??= Engine.CreateScope();
 
 #if FEATURE_REMOTING
-            string remoteRuntimeChannel = _options.RemoteRuntimeChannel;
+            string? remoteRuntimeChannel = Options.RemoteRuntimeChannel;
             if (remoteRuntimeChannel is not null) {
                 // Publish the ScriptScope so that the host can use it
                 Remote.RemoteRuntimeServer.StartServer(remoteRuntimeChannel, _scope);
@@ -254,8 +260,8 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         protected virtual void UnhandledException(Exception e) {
-            ExceptionOperations exceptionOperations = _engine.GetService<ExceptionOperations>();
-            _console.WriteLine(exceptionOperations.FormatException(e), Style.Error);
+            ExceptionOperations exceptionOperations = Engine.GetService<ExceptionOperations>() ?? throw new InvalidOperationException("The engine does not provide exception operations.");
+            Console.WriteLine(exceptionOperations.FormatException(e), Style.Error);
         }
 
         /// <summary>
@@ -298,15 +304,15 @@ namespace Microsoft.Scripting.Hosting.Shell {
         /// If the code does not contain a NewLine, it's an interactive command typed by the user at the prompt
         /// </summary>
         private int? RunOneInteraction() {
-            string s = ReadStatement(out bool continueInteraction);
+            string? s = ReadStatement(out bool continueInteraction);
 
             if (continueInteraction == false) {
                 return _terminatingExitCode ?? 0;
             }
 
-            if (String.IsNullOrEmpty(s)) {
+            if (s is null || s.Length == 0) {
                 // Is it an empty line?
-                _console.Write(String.Empty, Style.Out);
+                Console.Write(String.Empty, Style.Out);
                 return null;
             }
 
@@ -315,13 +321,15 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         protected virtual void ExecuteCommand(string command) {
-            ExecuteCommand(_engine.CreateScriptSourceFromString(command, SourceCodeKind.InteractiveCode));
+            ExecuteCommand(Engine.CreateScriptSourceFromString(command, SourceCodeKind.InteractiveCode));
         }
 
-        protected object ExecuteCommand(ScriptSource source) {
+        protected object? ExecuteCommand(ScriptSource source) {
             ErrorListener errorListener = new ErrorSinkProxyListener(ErrorSink);
-            CompiledCode compiledCode = source.Compile(_engine.GetCompilerOptions(_scope), errorListener);
-            return _commandDispatcher.Execute(compiledCode, _scope);
+            CompiledCode compiledCode = source.Compile(Engine.GetCompilerOptions(CurrentScope), errorListener)
+                ?? throw new InvalidOperationException("The command could not be compiled.");
+            ICommandDispatcher commandDispatcher = _commandDispatcher ?? throw new InvalidOperationException("The command line has not been initialized.");
+            return commandDispatcher.Execute(compiledCode, CurrentScope);
         }
 
         protected virtual ErrorSink ErrorSink {
@@ -348,14 +356,14 @@ namespace Microsoft.Scripting.Hosting.Shell {
         /// <param name="continueInteraction">Should the console session continue, or did the user indicate 
         /// that it should be terminated?</param>
         /// <returns>Expression to evaluate. null for empty input</returns>
-        protected string ReadStatement(out bool continueInteraction) {
+        protected string? ReadStatement(out bool continueInteraction) {
             StringBuilder b = new StringBuilder();
             int autoIndentSize = 0;
 
-            _console.Write(Prompt, Style.Prompt);
+            Console.Write(Prompt, Style.Prompt);
 
             while (true) {
-                string line = ReadLine(autoIndentSize);
+                string? line = ReadLine(autoIndentSize);
                 continueInteraction = true;
 
                 if (line is null || (_terminatingExitCode is not null)) {
@@ -376,18 +384,18 @@ namespace Microsoft.Scripting.Hosting.Shell {
                     return props != ScriptCodeParseResult.Empty ? code : null;
                 }
 
-                if (_options.AutoIndent && _options.AutoIndentSize != 0) {
+                if (Options.AutoIndent && Options.AutoIndentSize != 0) {
                     autoIndentSize = GetNextAutoIndentSize(code);
                 }
 
                 // Keep on reading input
-                _console.Write(PromptContinuation, Style.Prompt);
+                Console.Write(PromptContinuation, Style.Prompt);
             }
         }
 
         protected virtual ScriptCodeParseResult GetCommandProperties(string code) {
-            ScriptSource command = _engine.CreateScriptSourceFromString(code, SourceCodeKind.InteractiveCode);
-            return command.GetCodeProperties(_engine.GetCompilerOptions(_scope));
+            ScriptSource command = Engine.CreateScriptSourceFromString(code, SourceCodeKind.InteractiveCode);
+            return command.GetCodeProperties(Engine.GetCompilerOptions(CurrentScope));
         }
 
         /// <summary>
@@ -397,8 +405,8 @@ namespace Microsoft.Scripting.Hosting.Shell {
             return 0;
         }
 
-        protected virtual string ReadLine(int autoIndentSize) {
-            return _console.ReadLine(autoIndentSize);
+        protected virtual string? ReadLine(int autoIndentSize) {
+            return Console.ReadLine(autoIndentSize);
         }
 
         protected internal virtual TextWriter GetOutputWriter(bool isErrorOutput) {
@@ -409,15 +417,15 @@ namespace Microsoft.Scripting.Hosting.Shell {
         //    new DynamicSite<object, IList<string>>(OldDoOperationAction.Make(Operators.GetMemberNames));
 
         public IList<string> GetMemberNames(string code) {
-            object value = _engine.CreateScriptSourceFromString(code, SourceCodeKind.Expression).Execute(_scope);
-            return _engine.Operations.GetMemberNames(value);
+            object? value = Engine.CreateScriptSourceFromString(code, SourceCodeKind.Expression).Execute(CurrentScope);
+            return Engine.Operations.GetMemberNames(value);
             // TODO: why doesn't this work ???
             //return _memberCompletionSite.Invoke(new CodeContext(_scope, _engine), value);
         }
 
         public virtual IList<string> GetGlobals(string name) {
             List<string> res = new List<string>();
-            foreach (string scopeName in _scope.GetVariableNames()) {
+            foreach (string scopeName in CurrentScope.GetVariableNames()) {
                 if (scopeName.StartsWith(name, StringComparison.Ordinal)) {
                     res.Add(scopeName);
                 }
@@ -429,7 +437,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         #endregion
 
         private sealed class SimpleCommandDispatcher : ICommandDispatcher {
-            public object Execute(CompiledCode compiledCode, ScriptScope scope) {
+            public object? Execute(CompiledCode compiledCode, ScriptScope scope) {
                 return compiledCode.Execute(scope);
             }
         }

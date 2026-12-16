@@ -558,6 +558,10 @@ namespace Microsoft.Scripting.Interpreter {
             }
         }
 
+        internal void EmitArrayLength() {
+            Emit(ArrayLengthInstruction.Instance);
+        }
+
         public void EmitNewArray(Type elementType) {
             Emit(InstructionFactory.GetFactory(elementType).NewArray());
         }

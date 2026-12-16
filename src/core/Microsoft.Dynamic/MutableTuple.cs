@@ -124,6 +124,7 @@ namespace Microsoft.Scripting {
 
         /// <summary>
         /// Gets the number of usable slots in the provided Tuple type including slots available in nested tuples.
+        /// A slot whose type is itself a tuple, but which is not part of such nesting, counts as a single slot.
         /// </summary>
         public static int GetSize(Type tupleType) {
             ContractUtils.RequiresNotNull(tupleType, nameof(tupleType));
@@ -135,23 +136,11 @@ namespace Microsoft.Scripting {
                 }
             }
 
-            Stack<Type> types = new Stack<Type>(tupleType.GetGenericArguments());            
-
-            while (types.Count != 0) {
-                Type t = types.Pop();
-
-                if (typeof(MutableTuple).IsAssignableFrom(t)) {
-                    foreach (Type subtype in t.GetGenericArguments()) {
-                        types.Push(subtype);
-                    }
-                    continue;
+            bool isNested = HasNestedLayout(tupleType);
+            foreach (Type t in tupleType.GetGenericArguments()) {
+                if (t != typeof(DynamicNull)) {
+                    count += isNested ? GetSize(t) : 1;
                 }
-
-                if (t == typeof(DynamicNull)) {
-                    continue;
-                }
-
-                count++;
             }
 
             lock (_sizeDict) {
@@ -174,6 +163,7 @@ namespace Microsoft.Scripting {
 
         /// <summary>
         /// Gets the values from a tuple including unpacking nested values.
+        /// Values which are themselves tuples are returned as they are.
         /// </summary>
         public static object?[] GetTupleValues(MutableTuple tuple) {
             ContractUtils.RequiresNotNull(tuple, nameof(tuple));
@@ -241,13 +231,36 @@ namespace Microsoft.Scripting {
 
         private static void GetTupleValues(MutableTuple tuple, List<object?> args) {
             Type[] types = tuple.GetType().GetGenericArguments();
+            bool isNested = HasNestedLayout(tuple.GetType());
             for (int i = 0; i < types.Length; i++) {
-                if (typeof(MutableTuple).IsAssignableFrom(types[i])) {
+                if (types[i] == typeof(DynamicNull)) {
+                    continue;
+                }
+
+                if (isNested) {
                     GetTupleValues(tuple.GetNestedTuple(i), args);
-                } else if (types[i] != typeof(DynamicNull)) {
+                } else {
                     args.Add(tuple.GetValue(i));
                 }
             }
+        }
+
+        /// <summary>
+        /// Determines whether the slots of the tuple type hold the nested tuples created by
+        /// MakeTupleType for sizes above MaxSize, as opposed to values which happen to be tuples.
+        /// </summary>
+        private static bool HasNestedLayout(Type tupleType) {
+            Type[] types = tupleType.GetGenericArguments();
+
+            // such a layout has at least two nested tuples, and the first one is completely filled
+            if (types.Length < 2 || types[1] == typeof(DynamicNull)) {
+                return false;
+            }
+
+            Type[] first = types[0].GetGenericArguments();
+            return first.Length == MaxSize
+                && Array.IndexOf(first, typeof(DynamicNull)) < 0
+                && types.All(static t => t == typeof(DynamicNull) || typeof(MutableTuple).IsAssignableFrom(t));
         }
 
         private static MutableTuple MakeTuple(Type tupleType, int start, int end, object?[] args) {

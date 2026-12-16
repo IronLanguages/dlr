@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 #if FEATURE_REMOTING
 
 using System;
@@ -59,9 +61,9 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
                 _remoteOutputReceived = remoteOutputReceived;
             }
 
-            public object Execute(CompiledCode compiledCode, ScriptScope scope) {
+            public object? Execute(CompiledCode compiledCode, ScriptScope scope) {
                 // Delegate the operation to the RemoteCommandDispatcher which will execute the code in the remote runtime
-                object result = _remoteCommandDispatcher.Execute(compiledCode, scope);
+                object? result = _remoteCommandDispatcher.Execute(compiledCode, scope);
 
                 // Output is received async, and so we need explicit synchronization in the remote console
                 _remoteOutputReceived.WaitOne();

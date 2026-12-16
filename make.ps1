@@ -17,8 +17,11 @@ $_BASEDIR = Split-Path -Path $MyInvocation.MyCommand.Definition -Parent
 
 $_defaultFrameworkSettings = @{
     "runner" = "dotnet";
-    "tests" = @{ "Microsoft.Dynamic.Test" = "tests/Microsoft.Dynamic.Test"; "Microsoft.Scripting.Test" = "tests/Microsoft.Scripting.Test"; "Metadata" = "tests/Metadata"; "HostingTest" = "tests/HostingTest" };
-    "args" = @('test', '--project', '__BASEDIR__/__TESTFOLDER__', '-f', '__FRAMEWORK__', '-c', '__CONFIGURATION__', '--no-build', '--report-trx', '--report-trx-filename', "__FILTERNAME__-__TESTDESC__-__FRAMEWORK__-__CONFIGURATION__-result.trx", '--settings', '__RUNSETTINGS__');
+    "tests" = @{ "Microsoft.Dynamic.Test" = "tests/Microsoft.Dynamic.Test"; "Microsoft.Scripting.Test" = "tests/Microsoft.Scripting.Test"; "Metadata" = "tests/Metadata"; "HostingTest" = "tests/HostingTest"; "Microsoft.Dynamic.Interpreter.Test" = "tests/Microsoft.Dynamic.Interpreter.Test" };
+    "args" = @('test', '--project', '__BASEDIR__/__TESTFOLDER__', '-f', '__FRAMEWORK__', '-c', '__CONFIGURATION__', '--no-build', '--results-directory', '__RESULTSDIR__', '--report-trx', '--report-trx-filename', '__TRXFILENAME__');
+    "runSettingsArgs" = @('--settings', '__RUNSETTINGS__');
+    # xunit.v3 doesn't take runsettings
+    "noRunSettings" = @("Microsoft.Dynamic.Interpreter.Test");
     "filterArg" = '--filter="__FILTER__"';
     "filters" = @{
         "all" = "";
@@ -27,6 +30,10 @@ $_defaultFrameworkSettings = @{
 
 # Overrides for the default framework settings
 $_FRAMEWORKS = @{}
+
+# xunit.v3 needs .NET Framework 4.7.2: run the interpreter tests' net472 build with the net462 tests
+$_FRAMEWORKS["net462"] = $_defaultFrameworkSettings.Clone()
+$_FRAMEWORKS["net462"]["testFrameworks"] = @{ "Microsoft.Dynamic.Interpreter.Test" = "net472" }
 
 function Main([String] $target, [String] $configuration) {
     dotnet msbuild Build.proj /m /t:$target /p:Configuration=$configuration /verbosity:minimal /nologo /p:Platform="Any CPU" /bl:build-$target-$configuration.binlog
@@ -88,6 +95,9 @@ function GenerateRunSettings([String] $folder, [String] $framework, [String] $pl
 }
 
 function Test([String] $target, [String] $configuration, [String[]] $frameworks, [String] $platform) {
+    $resultsDir = Join-Path $_BASEDIR "TestResults"
+    $summary = @()
+
     foreach ($framework in $frameworks) {
         $frameworkSettings = $_FRAMEWORKS[$framework]
         if ($null -eq $frameworkSettings) { $frameworkSettings = $_defaultFrameworkSettings }
@@ -96,6 +106,10 @@ function Test([String] $target, [String] $configuration, [String[]] $frameworks,
 
             $testname = "";
             $filtername = $target
+            $testFramework = $framework
+            if ($frameworkSettings["testFrameworks"] -and $frameworkSettings["testFrameworks"].ContainsKey($testdesc)) {
+                $testFramework = $frameworkSettings["testFrameworks"][$testdesc]
+            }
 
             # generate the runsettings file for the settings
             $runSettings = GenerateRunSettings $frameworkSettings["tests"][$testdesc] $framework $platform $configuration $runIgnored
@@ -108,8 +122,12 @@ function Test([String] $target, [String] $configuration, [String[]] $frameworks,
 
             $filter = $frameworkSettings["filters"][$filtername]
 
+            $trxFileName = "$filtername-$testdesc-$testFramework-$configuration-result.trx"
+
             $replacements = @{
-                "__FRAMEWORK__" = $framework;
+                "__RESULTSDIR__" = $resultsDir;
+                "__TRXFILENAME__" = $trxFileName;
+                "__FRAMEWORK__" = $testFramework;
                 "__CONFIGURATION__" = $configuration;
                 "__FILTERNAME__" = $filtername;
                 "__FILTER__" = $filter;
@@ -123,6 +141,9 @@ function Test([String] $target, [String] $configuration, [String[]] $frameworks,
             $runner = $frameworkSettings["runner"]
             # make a copy of the args array
             [Object[]] $args = @() + $frameworkSettings["args"]
+            if ($frameworkSettings["noRunSettings"] -notcontains $testdesc) {
+                $args += $frameworkSettings["runSettingsArgs"]
+            }
             # replace the placeholders with actual values
             for([int] $i = 0; $i -lt $args.Length; $i++) {
                 foreach($r in $replacements.Keys) {
@@ -141,13 +162,81 @@ function Test([String] $target, [String] $configuration, [String[]] $frameworks,
             Write-Host "$runner $args"
 
             # execute the tests
+            $startTime = Get-Date
             & $runner $args
+            $exitCode = $LastExitCode
 
             # save off the status in case of failure
-            if($LastExitCode -ne 0) {
-                $global:Result = $LastExitCode
+            if ($exitCode -ne 0) {
+                $global:Result = $exitCode
+            }
+
+            $summary += GetTestRunSummary $testdesc $testFramework $exitCode (Join-Path $resultsDir $trxFileName) $startTime
+        }
+    }
+
+    WriteTestSummary $summary $resultsDir
+}
+
+function GetTestRunSummary([String] $testdesc, [String] $framework, [int] $exitCode, [String] $trxPath, [DateTime] $startTime) {
+    $entry = [PSCustomObject]@{
+        Suite = $testdesc; Framework = $framework; ExitCode = $exitCode; Trx = $null;
+        Total = $null; Passed = $null; Failed = $null; Skipped = $null
+    }
+
+    # a .trx left over from an earlier run is not a result of this one
+    $trx = Get-Item -Path $trxPath -ErrorAction SilentlyContinue
+    if ($trx -and $trx.LastWriteTime -ge $startTime) {
+        $entry.Trx = $trx.Name
+        try {
+            $counters = ([xml](Get-Content -Raw -Path $trxPath)).TestRun.ResultSummary.Counters
+            $entry.Total = [int]$counters.total
+            $entry.Passed = [int]$counters.passed
+            $entry.Failed = [int]$counters.failed + [int]$counters.error + [int]$counters.timeout + [int]$counters.aborted
+            $entry.Skipped = [int]$counters.notExecuted
+        } catch {
+            Write-Warning "Unable to read test results from '$trxPath': $_"
+        }
+    }
+    return $entry
+}
+
+function WriteTestSummary([Object[]] $summary, [String] $resultsDir) {
+    if ($summary.Count -eq 0) { return }
+
+    $width = ($summary | ForEach-Object { "$($_.Suite) ($($_.Framework))".Length } | Measure-Object -Maximum).Maximum
+
+    Write-Host
+    Write-Host "Test results summary"
+    Write-Host "===================="
+    foreach ($entry in $summary) {
+        $name = "$($entry.Suite) ($($entry.Framework))".PadRight($width)
+        if ($null -ne $entry.Failed) {
+            $counts = "total: $($entry.Total), passed: $($entry.Passed), failed: $($entry.Failed), skipped: $($entry.Skipped)"
+        } else {
+            $counts = "no test results reported (exit code: $($entry.ExitCode))"
+        }
+
+        if ($entry.Failed -gt 0 -or $entry.ExitCode -ne 0) {
+            Write-Host "  FAILED  $name  $counts" -ForegroundColor Red
+        } else {
+            Write-Host "  passed  $name  $counts" -ForegroundColor Green
+        }
+    }
+
+    $failures = @($summary | Where-Object { $_.Failed -gt 0 -or $_.ExitCode -ne 0 })
+    Write-Host
+    if ($failures.Count -gt 0) {
+        Write-Host "$($failures.Count) of $($summary.Count) test runs failed. Details in:" -ForegroundColor Red
+        foreach ($entry in $failures) {
+            if ($entry.Trx) {
+                Write-Host "  $(Join-Path $resultsDir $entry.Trx)" -ForegroundColor Red
+            } else {
+                Write-Host "  $($entry.Suite) ($($entry.Framework)): no .trx file produced; see the console output above" -ForegroundColor Red
             }
         }
+    } else {
+        Write-Host "All $($summary.Count) test runs passed." -ForegroundColor Green
     }
 }
 
@@ -159,7 +248,7 @@ function Purge() {
     Get-ChildItem -Name "obj" -Directory -Path $_BASEDIR -Recurse | Remove-Item -Force -Recurse
 
     Write-Verbose "Deleting ""bin"" directories..."
-    foreach ($dir in @("", "src/samples/sympl/csharp", "tests/Microsoft.Dynamic.Benchmarks")) {
+    foreach ($dir in @("", "src/samples/sympl/csharp", "tests/Microsoft.Dynamic.Benchmarks", "tests/Microsoft.Dynamic.Interpreter.Test", "tests/Microsoft.Dynamic.Interpreter.Test/Generator")) {
         if (Test-Path (Join-Path $_BASEDIR $dir "bin" -OutVariable targetPath)) {
             Remove-Item -Path $targetPath -Force -Recurse
         }

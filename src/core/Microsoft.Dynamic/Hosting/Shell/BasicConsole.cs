@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the Apache 2.0 License.
 // See the LICENSE file in the project root for more information.
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Threading;
@@ -34,7 +36,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
         protected Thread CreatingThread { get; set; }
 
-        public ConsoleCancelEventHandler ConsoleCancelEventHandler { get; set; }
+        public ConsoleCancelEventHandler? ConsoleCancelEventHandler { get; set; }
         private ConsoleColor _promptColor;
         private ConsoleColor _outColor;
         private ConsoleColor _errorColor;
@@ -46,9 +48,10 @@ namespace Microsoft.Scripting.Hosting.Shell {
             SetupColors(colorful, isDarkConsole);
 
             CreatingThread = Thread.CurrentThread;
+            CtrlCEvent = new AutoResetEvent(false);
 
             // Create the default handler
-            ConsoleCancelEventHandler = delegate(object sender, ConsoleCancelEventArgs e) {
+            ConsoleCancelEventHandler = delegate(object? sender, ConsoleCancelEventArgs e) {
                 if (e.SpecialKey == ConsoleSpecialKey.ControlC) {
                     e.Cancel = true;
                     CtrlCEvent.Set();
@@ -58,15 +61,13 @@ namespace Microsoft.Scripting.Hosting.Shell {
                 }
             };
 
-            Console.CancelKeyPress += delegate(object sender, ConsoleCancelEventArgs e) {
+            Console.CancelKeyPress += delegate(object? sender, ConsoleCancelEventArgs e) {
                 // Dispatch the registered handler
-                ConsoleCancelEventHandler handler = ConsoleCancelEventHandler;
+                ConsoleCancelEventHandler? handler = ConsoleCancelEventHandler;
                 if (handler is not null) {
-                    ConsoleCancelEventHandler(sender, e);
+                    handler(sender, e);
                 }
             };
-
-            CtrlCEvent = new AutoResetEvent(false);
         }
 
         public BasicConsole(bool colorful) : this(colorful, null) { }
@@ -151,10 +152,10 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
         #region IConsole Members
 
-        public virtual string ReadLine(int autoIndentSize) {
+        public virtual string? ReadLine(int autoIndentSize) {
             Write("".PadLeft(autoIndentSize), Style.Prompt);
 
-            string res = Console.In.ReadLine();
+            string? res = Console.In.ReadLine();
             if (res is null) {
                 // we have a race - the Ctrl-C event is delivered
                 // after ReadLine returns.  We need to wait for a little

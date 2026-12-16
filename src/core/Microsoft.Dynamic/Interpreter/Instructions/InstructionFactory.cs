@@ -13,34 +13,41 @@ using Microsoft.Scripting.Utils;
 namespace Microsoft.Scripting.Interpreter {
     public abstract class InstructionFactory {
         // TODO: weak table for types in a collectible assembly?
-        private static readonly Dictionary<Type, InstructionFactory> _factories = new() {
-            { typeof(object), InstructionFactory<object>.Factory },
-            { typeof(bool), InstructionFactory<bool>.Factory },
-            { typeof(byte), InstructionFactory<byte>.Factory },
-            { typeof(sbyte), InstructionFactory<sbyte>.Factory },
-            { typeof(short), InstructionFactory<short>.Factory },
-            { typeof(ushort), InstructionFactory<ushort>.Factory },
-            { typeof(int), InstructionFactory<int>.Factory },
-            { typeof(uint), InstructionFactory<uint>.Factory },
-            { typeof(long), InstructionFactory<long>.Factory },
-            { typeof(ulong), InstructionFactory<ulong>.Factory },
-            { typeof(float), InstructionFactory<float>.Factory },
-            { typeof(double), InstructionFactory<double>.Factory },
-            { typeof(char), InstructionFactory<char>.Factory },
-            { typeof(string), InstructionFactory<string>.Factory },
-            { typeof(BigInteger), InstructionFactory<BigInteger>.Factory }
-        };
+        // Not created by a field initializer: Mono can run the type initializer of this class while it initializes
+        // InstructionFactory<T>, so the initializer would read InstructionFactory<T>.Factory before it is set.
+        private static Dictionary<Type, InstructionFactory>? _factories;
         private static readonly Lock _lock = new();
 
         internal static InstructionFactory GetFactory(Type type) {
             lock (_lock) {
-                if (!_factories.TryGetValue(type, out InstructionFactory? factory)) {
+                var factories = _factories ??= CreateFactoryTable();
+                if (!factories.TryGetValue(type, out InstructionFactory? factory)) {
                     // InstructionFactory<T>.Factory is declared and initialized below
                     factory = (InstructionFactory)typeof(InstructionFactory<>).MakeGenericType(type).GetDeclaredField(nameof(InstructionFactory<object>.Factory))!.GetValue(null)!;
-                    _factories[type] = factory;
+                    factories[type] = factory;
                 }
                 return factory;
             }
+        }
+
+        private static Dictionary<Type, InstructionFactory> CreateFactoryTable() {
+            return new Dictionary<Type, InstructionFactory>() {
+                { typeof(object), InstructionFactory<object>.Factory },
+                { typeof(bool), InstructionFactory<bool>.Factory },
+                { typeof(byte), InstructionFactory<byte>.Factory },
+                { typeof(sbyte), InstructionFactory<sbyte>.Factory },
+                { typeof(short), InstructionFactory<short>.Factory },
+                { typeof(ushort), InstructionFactory<ushort>.Factory },
+                { typeof(int), InstructionFactory<int>.Factory },
+                { typeof(uint), InstructionFactory<uint>.Factory },
+                { typeof(long), InstructionFactory<long>.Factory },
+                { typeof(ulong), InstructionFactory<ulong>.Factory },
+                { typeof(float), InstructionFactory<float>.Factory },
+                { typeof(double), InstructionFactory<double>.Factory },
+                { typeof(char), InstructionFactory<char>.Factory },
+                { typeof(string), InstructionFactory<string>.Factory },
+                { typeof(BigInteger), InstructionFactory<BigInteger>.Factory }
+            };
         }
 
         protected internal abstract Instruction GetArrayItem();
