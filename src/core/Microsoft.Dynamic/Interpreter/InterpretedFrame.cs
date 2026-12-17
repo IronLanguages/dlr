@@ -34,6 +34,19 @@ namespace Microsoft.Scripting.Interpreter {
         public int StackIndex;
         public int InstructionIndex;
 
+        /// <summary>
+        ///   While a loop that the interpreter compiled runs, the instruction index of the last sequence point in the loop that it passed.
+        /// </summary>
+        /// <remarks>
+        ///   A compiled loop doesn't update <see cref="InstructionIndex"/>, which stays at the loop while the loop runs, so it records its
+        ///   sequence points here instead (see <see cref="GetCurrentDebugInfo"/>). It doesn't use <see cref="InstructionIndex"/> for that,
+        ///   because the interpreter finds the handler of an exception that leaves the loop by <see cref="InstructionIndex"/>.
+        /// </remarks>
+        public int LoopSequencePointIndex;
+
+        internal static FieldInfo LoopSequencePointIndexField => _LoopSequencePointIndex ??= typeof(InterpretedFrame).GetField(nameof(LoopSequencePointIndex))!;
+        private static FieldInfo? _LoopSequencePointIndex;
+
         // When a ThreadAbortException is raised from interpreted code this is the first frame that caught it.
         // No handlers within this handler re-abort the current thread when left.
         public ExceptionHandler? CurrentAbortHandler;
@@ -55,6 +68,22 @@ namespace Microsoft.Scripting.Interpreter {
 
         public DebugInfo? GetDebugInfo(int instructionIndex) {
             return DebugInfo.GetMatchingDebugInfo(Interpreter._debugInfos, instructionIndex);
+        }
+
+        /// <summary>
+        ///   Gets the debug info of the instruction that the frame is running, or, while a loop that the interpreter compiled runs, of the
+        ///   last sequence point in the loop that it passed.
+        /// </summary>
+        /// <remarks>
+        ///   The frame may run on another thread, so the result may be out of date by the time it is used.
+        /// </remarks>
+        public DebugInfo? GetCurrentDebugInfo() {
+            int index = InstructionIndex;
+            Instruction[] instructions = Interpreter.Instructions.Instructions;
+            if ((uint)index < (uint)instructions.Length && instructions[index] is CompiledLoopInstruction) {
+                index = LoopSequencePointIndex;
+            }
+            return GetDebugInfo(index);
         }
 
         public string? Name => Interpreter._name;
@@ -159,7 +188,7 @@ namespace Microsoft.Scripting.Interpreter {
         public IEnumerable<InterpretedFrameInfo> GetStackTraceDebugInfo() {
             InterpretedFrame? frame = this;
             do {
-                yield return new InterpretedFrameInfo(frame.Name, frame.GetDebugInfo(frame.InstructionIndex));
+                yield return new InterpretedFrameInfo(frame.Name, frame.GetCurrentDebugInfo());
                 frame = frame.Parent;
             } while (frame is not null);
         }

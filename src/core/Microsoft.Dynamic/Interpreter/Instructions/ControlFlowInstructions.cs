@@ -486,7 +486,7 @@ namespace Microsoft.Scripting.Interpreter {
                 PerfTrack.NoteEvent(PerfTrack.Categories.Compiler, "Interpreted loop compiled");
 
                 InterpretedFrame frame = (InterpretedFrame)frameObj!; // Run passes the frame, also as the task state
-                var compiler = new LoopCompiler(_loop, frame.Interpreter.LabelMapping, _variables, _closureVariables, _instructionIndex, _loopEnd);
+                var compiler = new LoopCompiler(_loop, frame.Interpreter.LabelMapping, _variables, _closureVariables, frame.Interpreter._debugInfos, _instructionIndex, _loopEnd);
                 var instructions = frame.Interpreter.Instructions.Instructions;
 
                 // replace this instruction with an optimized one:
