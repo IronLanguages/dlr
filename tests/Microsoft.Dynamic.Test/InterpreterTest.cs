@@ -544,6 +544,80 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
+        [ThreadStatic]
+        private static List<int?> _recordedLines;
+
+        private static void RecordCurrentLine() {
+            _recordedLines.Add(Scripting.Interpreter.InterpretedFrame.CurrentFrame.Value?.GetCurrentDebugInfo()?.StartLine);
+        }
+
+        // { i = 0; loop { body; if (++i >= iterations) break; } }, with each statement on a line of its own, from line 1
+        private static Expression<Action> MakeLoopWithSequencePoints(Expression body, int iterations) {
+            var document = Expression.SymbolDocument("loop.txt");
+            var i = Expression.Variable(typeof(int), "i");
+            var done = Expression.Label("done");
+
+            Expression Line(int line, Expression statement) => Expression.Block(
+                Expression.DebugInfo(document, line, 1, line, 20),
+                statement,
+                Expression.ClearDebugInfo(document)
+            );
+
+            return Expression.Lambda<Action>(
+                Expression.Block(new[] { i },
+                    Line(1, Expression.Assign(i, Expression.Constant(0))),
+                    Expression.Loop(
+                        Expression.Block(
+                            Line(3, body),
+                            Line(4, Expression.IfThen(Expression.GreaterThanOrEqual(Expression.PreIncrementAssign(i), Expression.Constant(iterations)), Expression.Break(done)))
+                        ),
+                        done
+                    )
+                )
+            );
+        }
+
+        [Test]
+        public void CurrentDebugInfoInCompiledLoopTest() {
+            var lambda = MakeLoopWithSequencePoints(
+                Expression.Call(typeof(InterpreterTest).GetMethod(nameof(RecordCurrentLine), BindingFlags.NonPublic | BindingFlags.Static)!),
+                iterations: 10
+            );
+
+            // with a threshold of 1, the loop is compiled synchronously at its second iteration
+            foreach (int threshold in new[] { 1, int.MaxValue }) {
+                _recordedLines = new List<int?>();
+                Scripting.Generation.CompilerHelpers.LightCompile(lambda, threshold)();
+                Assert.That(_recordedLines, Is.EqualTo(Enumerable.Repeat<int?>(3, 10)), $"threshold {threshold}");
+            }
+        }
+
+        [Test]
+        public void StackTraceOfExceptionFromCompiledLoopTest() {
+            // the statement at line 3 throws at the fifth iteration, when the loop is compiled with a threshold of 1
+            var throwing = MakeLoopWithSequencePoints(
+                Expression.Condition(
+                    Expression.Call(typeof(InterpreterTest).GetMethod(nameof(CountDown), BindingFlags.NonPublic | BindingFlags.Static)!),
+                    Expression.Throw(Expression.New(typeof(InvalidOperationException))),
+                    Expression.Empty()
+                ),
+                iterations: int.MaxValue
+            );
+
+            foreach (int threshold in new[] { 1, int.MaxValue }) {
+                _countDown = 5;
+                var e = Assert.Throws<InvalidOperationException>(() => Scripting.Generation.CompilerHelpers.LightCompile(throwing, threshold)());
+                var trace = Scripting.Interpreter.InterpretedFrame.GetExceptionStackTrace(e!);
+                Assert.That(trace, Is.Not.Null.And.Not.Empty, $"threshold {threshold}");
+                Assert.That(trace![0].DebugInfo?.StartLine, Is.EqualTo(3), $"threshold {threshold}");
+            }
+        }
+
+        [ThreadStatic]
+        private static int _countDown;
+
+        private static bool CountDown() => --_countDown == 0;
+
         [Test]
         public void UnboxingKeepsTheBoxTest() {
             // IronPython relies on this, e.g. to advance an enumerator which is a value type
