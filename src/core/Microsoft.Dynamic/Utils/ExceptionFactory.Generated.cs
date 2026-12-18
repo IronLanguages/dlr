@@ -725,15 +725,6 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
-        /// A string like  "The options to copy have no remaining arguments."
-        /// </summary>
-        internal static string OptionsHaveNoRemainingArgs {
-            get {
-                return "The options to copy have no remaining arguments.";
-            }
-        }
-
-        /// <summary>
         /// A string like  "The command line is not running."
         /// </summary>
         internal static string CommandLineNotRunning {
