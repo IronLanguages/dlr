@@ -46,7 +46,7 @@ MustHaveCodeOrTarget=Either code or target must be specified.
 TypeParameterIsNotDelegate=Type parameter is {0}. Expected a delegate.
 
 ## ExceptionType=InvalidOperationException
-InvalidCast=Cannot cast from type '{0}' to type '{1}
+InvalidCast=Cannot cast from type '{0}' to type '{1}'.
 
 #DLR exceptions
 
@@ -204,4 +204,78 @@ IllegalNew_GenericParams=Cannot create instance of {0} because it contains gener
 
 ## ExceptionType=System.Security.VerificationException
 VerificationException=Non-verifiable assembly generated: {0}:\nAssembly preserved as {1}\nError text:\n{2}\n
+
+# Hosting shell
+
+## ExceptionType=InvalidOperationException
+NoArgumentsBeingParsed=No arguments are being parsed.
+
+## ExceptionType=Microsoft.Scripting.Hosting.Shell.InvalidOptionException
+ArgumentExpected=Argument expected for the {0} option.
+
+## ExceptionType=Microsoft.Scripting.Hosting.Shell.InvalidOptionException
+InvalidOptionValue='{1}' is not a valid value for option '{0}'
+
+## ExceptionType=Microsoft.Scripting.Hosting.Shell.InvalidOptionException
+ArgumentMustBeDarkOrLight=Argument for {0} option must be "dark" or "light".
+
+## ExceptionType=Microsoft.Scripting.Hosting.Shell.InvalidOptionException
+ArgumentMustBeInteger=The argument for the {0} option must be an integer.
+
+## ExceptionType=Microsoft.Scripting.Hosting.Shell.InvalidOptionException
+UnknownLanguageId=Unknown language id '{0}'.
+
+## ExceptionType=InvalidOperationException
+CommandLineNotRunning=The command line is not running.
+
+## ExceptionType=InvalidOperationException
+CommandLineNotInitialized=The command line has not been initialized.
+
+## ExceptionType=InvalidOperationException
+CommandLineHasNoScope=The command line has no scope.
+
+## ExceptionType=InvalidOperationException
+CommandCouldNotBeCompiled=The command could not be compiled.
+
+## ExceptionType=InvalidOperationException
+NoCommandLine=The command line has not been created.
+
+## ExceptionType=InvalidOperationException
+NoExceptionOperations=The engine does not provide exception operations.
+
+## ExceptionType=InvalidOperationException
+ConsoleHostNotStarted=The console host has not been started.
+
+## ExceptionType=InvalidOperationException
+ConsoleOptionsNotParsed=The console options have not been parsed.
+
+## ExceptionType=InvalidOperationException
+EngineNotCreated=The engine has not been created.
+
+## ExceptionType=InvalidOperationException
+NoLanguageProvider=The console host does not specify a language provider.
+
+## ExceptionType=InvalidOperationException
+NoAssemblyQualifiedName=The language provider type '{0}' has no assembly-qualified name.
+
+## ExceptionType=Microsoft.Scripting.Hosting.Shell.InvalidOptionException
+NoLanguageSpecified=No language specified.
+
+## ExceptionType=InvalidOperationException
+NoFileToRun=No file to run has been specified.
+
+## ExceptionType=InvalidOperationException
+RemoteRuntimeNotStarted=The remote runtime has not been started.
+
+## ExceptionType=InvalidOperationException
+RemoteRuntimeProcessDisposed=The remote runtime process has been disposed.
+
+## ExceptionType=InvalidOperationException
+NoRemoteConsoleHost=No remote console host is running.
+
+## ExceptionType=InvalidOperationException
+ConsoleThreadAlreadyRunning=Console thread is already running.
+
+# RemoteRuntimeStartupException is defined only with FEATURE_REMOTING
+RemoteRuntimeTerminatedDuringStartup=Remote runtime terminated during startup with exitcode {0}
 

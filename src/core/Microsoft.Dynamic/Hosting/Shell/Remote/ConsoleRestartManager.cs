@@ -94,7 +94,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
             Debug.Assert(Thread.CurrentThread != _consoleThread);
 
             if (_consoleThread.IsAlive) {
-                throw new InvalidOperationException("Console thread is already running.");
+                throw Error.ConsoleThreadAlreadyRunning();
             }
             _consoleThread.Start();
         }
@@ -209,7 +209,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
 
             lock (_accessLock) {
                 _terminating = true;
-                (_remoteConsoleHost ?? throw new InvalidOperationException("No remote console host is running.")).Terminate(0);
+                (_remoteConsoleHost ?? throw Error.NoRemoteConsoleHost()).Terminate(0);
             }
             
             _consoleThread.Join();

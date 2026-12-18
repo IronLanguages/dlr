@@ -223,10 +223,10 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
-        /// A string like  "Cannot cast from type '{0}' to type '{1}"
+        /// A string like  "Cannot cast from type '{0}' to type '{1}'."
         /// </summary>
         internal static string InvalidCast(object p0, object p1) {
-            return FormatString("Cannot cast from type '{0}' to type '{1}", p0, p1);
+            return FormatString("Cannot cast from type '{0}' to type '{1}'.", p0, p1);
         }
 
         /// <summary>
@@ -670,7 +670,7 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
-        /// InvalidOperationException with message like "Cannot cast from type '{0}' to type '{1}"
+        /// InvalidOperationException with message like "Cannot cast from type '{0}' to type '{1}'."
         /// </summary>
         internal static Exception InvalidCast(object p0, object p1) {
             return new InvalidOperationException(Strings.InvalidCast(p0, p1));
