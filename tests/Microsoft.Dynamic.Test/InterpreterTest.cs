@@ -545,6 +545,103 @@ namespace Microsoft.Dynamic.Test {
         }
 
         [Test]
+        public void LoopInDuplicatedSubtreeTest() {
+            // The light exception rewriter compiles a catch handler twice, so a loop and its labels can occur in two places
+            // whose locals have different indices. A compiled loop must jump to the labels of its own copy.
+            var flag = Expression.Parameter(typeof(bool), "flag");
+            var pad = Expression.Variable(typeof(string), "pad");
+            var i = Expression.Variable(typeof(int), "i");
+            var sum = Expression.Variable(typeof(int), "sum");
+            var done = Expression.Label("done");
+            var next = Expression.Label("next");
+            var loop = Expression.Loop(
+                Expression.Block(
+                    Expression.IfThen(Expression.Equal(i, Expression.Constant(100)), Expression.Break(done)),
+                    Expression.PreIncrementAssign(i),
+                    Expression.IfThen(Expression.Equal(Expression.Modulo(i, Expression.Constant(2)), Expression.Constant(0)), Expression.Continue(next)),
+                    Expression.AddAssign(sum, i)
+                ), done, next);
+            var lambda = Expression.Lambda<Func<bool, int>>(
+                Expression.Condition(flag,
+                    Expression.Block(new[] { pad, i, sum }, Expression.Assign(pad, Expression.Constant("pad")), loop, sum),
+                    Expression.Block(new[] { i, sum }, loop, sum)
+                ), flag);
+
+            // with a threshold of 1, the loop is compiled synchronously at its second iteration
+            foreach (int threshold in new[] { 1, int.MaxValue }) {
+                foreach (bool value in new[] { true, false }) {
+                    Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda, threshold)(value), Is.EqualTo(lambda.Compile()(value)), $"threshold {threshold}, flag {value}");
+                }
+            }
+        }
+
+        [Test]
+        public void LoopContainingDuplicatedSubtreeTest() {
+            // both copies of an inner loop are in the outer loop, so the outer loop sees the two labels of the inner break
+            var flag = Expression.Parameter(typeof(bool), "flag");
+            var i = Expression.Variable(typeof(int), "i");
+            var j = Expression.Variable(typeof(int), "j");
+            var sum = Expression.Variable(typeof(int), "sum");
+            var innerDone = Expression.Label("innerDone");
+            var outerDone = Expression.Label("outerDone");
+            var inner = Expression.Loop(
+                Expression.Block(
+                    Expression.IfThen(Expression.Equal(j, Expression.Constant(3)), Expression.Break(innerDone)),
+                    Expression.PreIncrementAssign(j),
+                    Expression.PreIncrementAssign(sum)
+                ), innerDone);
+            var outer = Expression.Loop(
+                Expression.Block(
+                    Expression.IfThen(Expression.Equal(i, Expression.Constant(50)), Expression.Break(outerDone)),
+                    Expression.PreIncrementAssign(i),
+                    Expression.Assign(j, Expression.Constant(0)),
+                    Expression.IfThenElse(flag, inner, inner)
+                ), outerDone);
+            var lambda = Expression.Lambda<Func<bool, int>>(Expression.Block(new[] { i, j, sum }, outer, sum), flag);
+
+            foreach (int threshold in new[] { 1, int.MaxValue }) {
+                foreach (bool value in new[] { true, false }) {
+                    Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda, threshold)(value), Is.EqualTo(lambda.Compile()(value)), $"threshold {threshold}, flag {value}");
+                }
+            }
+        }
+
+        private static void ThrowInvalidOperation() => throw new InvalidOperationException();
+
+        [Test]
+        public void LoopInLightExceptionHandlerTest() {
+            // The light exception rewriter compiles the handler twice: as the catch block, which handles the exception thrown
+            // by a method, and after the try block, which handles a light exception (the rewritten throw expression).
+            foreach (Expression thrower in new Expression[] {
+                Expression.Call(typeof(InterpreterTest).GetMethod(nameof(ThrowInvalidOperation), BindingFlags.NonPublic | BindingFlags.Static)!),
+                Expression.Throw(Expression.New(typeof(InvalidOperationException))),
+            }) {
+                var i = Expression.Variable(typeof(int), "i");
+                var sum = Expression.Variable(typeof(int), "sum");
+                var done = Expression.Label("done");
+                var next = Expression.Label("next");
+                var loop = Expression.Loop(
+                    Expression.Block(
+                        Expression.IfThen(Expression.Equal(i, Expression.Constant(100)), Expression.Break(done)),
+                        Expression.PreIncrementAssign(i),
+                        Expression.IfThen(Expression.Equal(Expression.Modulo(i, Expression.Constant(2)), Expression.Constant(0)), Expression.Continue(next)),
+                        Expression.AddAssign(sum, i)
+                    ), done, next);
+                var body = Expression.Block(new[] { sum },
+                    Expression.TryCatch(
+                        Expression.Block(thrower, Expression.Empty()),
+                        Expression.Catch(typeof(InvalidOperationException), Expression.Block(new[] { i }, loop))
+                    ),
+                    Expression.Convert(sum, typeof(object)));
+                var lambda = (LambdaExpression)Scripting.Runtime.LightExceptions.Rewrite(Expression.Lambda<Func<object>>(body));
+
+                foreach (int threshold in new[] { 1, int.MaxValue }) {
+                    Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda, threshold).DynamicInvoke(), Is.EqualTo(2500), $"{thrower.NodeType}, threshold {threshold}");
+                }
+            }
+        }
+
+        [Test]
         public void UnboxingKeepsTheBoxTest() {
             // IronPython relies on this, e.g. to advance an enumerator which is a value type
             var obj = Expression.Parameter(typeof(object), "obj");

@@ -39,7 +39,7 @@ namespace Microsoft.Scripting.Interpreter {
         private readonly ExceptionHandler[] _handlers;
         internal readonly DebugInfo[] _debugInfos;
 
-        internal Interpreter(string? name, LocalVariables locals, HybridReferenceDictionary<LabelTarget, BranchLabel> labelMapping,
+        internal Interpreter(string? name, LocalVariables locals,
             InstructionArray instructions, ExceptionHandler[] handlers, DebugInfo[] debugInfos, int compilationThreshold) {
 
             _name = name;
@@ -49,7 +49,6 @@ namespace Microsoft.Scripting.Interpreter {
             Instructions = instructions;
             _objects = instructions.Objects;
             _labels = instructions.Labels;
-            LabelMapping = labelMapping;
 
             _handlers = handlers;
             _debugInfos = debugInfos;
@@ -72,8 +71,6 @@ namespace Microsoft.Scripting.Interpreter {
         internal InstructionArray Instructions { get; }
 
         internal Dictionary<ParameterExpression, LocalVariable>? ClosureVariables { get; }
-
-        internal HybridReferenceDictionary<LabelTarget, BranchLabel> LabelMapping { get; }
 
         /// <summary>
         /// Runs instructions within the given frame.
