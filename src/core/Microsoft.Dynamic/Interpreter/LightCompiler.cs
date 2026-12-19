@@ -677,7 +677,18 @@ namespace Microsoft.Scripting.Interpreter {
                 Compile(node.Operand);
 
                 // We should be able to ignore Int32ToObject
-                if (node.Method != Runtime.ScriptingRuntimeHelpers.Int32ToObjectMethod) {
+                if (node.Method == Runtime.ScriptingRuntimeHelpers.Int32ToObjectMethod) {
+                    // nothing to do
+                } else if (IsLiftedUnaryCall(node, node.Method)) {
+                    if (node.IsLiftedToNull) {
+                        // the conversion of a null operand is null
+                        EmitLiftedCall(node.Method, 1, null, null);
+                    } else {
+                        // a null operand has no value to convert to a result which is not a T?
+                        Instructions.EmitRequireNullableValue();
+                        EmitCall(node.Method);
+                    }
+                } else {
                     EmitCall(node.Method);
                 }
             } else if (node.Type == typeof(void)) {
