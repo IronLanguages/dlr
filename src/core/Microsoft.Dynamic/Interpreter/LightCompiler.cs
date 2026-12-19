@@ -160,6 +160,9 @@ namespace Microsoft.Scripting.Interpreter {
 
         private readonly Stack<ParameterExpression> _exceptionForRethrowStack = new();
 
+        // the loops being compiled, which record the labels their jumps go to
+        private readonly Stack<EnterLoopInstruction> _loops = new();
+
         // Set to true to force compiliation of this lambda.
         // This disables the interpreter for this lambda. We still need to
         // walk it, however, to resolve variables closed over from the parent
@@ -232,7 +235,7 @@ namespace Microsoft.Scripting.Interpreter {
             var handlers = _handlers.ToArray();
             var debugInfos = _debugInfos.ToArray();
 
-            return new Interpreter(lambdaName, _locals, GetBranchMapping(), Instructions.ToArray(), handlers, debugInfos, _compilationThreshold);
+            return new Interpreter(lambdaName, _locals, Instructions.ToArray(), handlers, debugInfos, _compilationThreshold);
         }
 
         private void CompileConstantExpression(Expression expr) {
@@ -909,7 +912,9 @@ namespace Microsoft.Scripting.Interpreter {
 
             // emit loop body:
             Instructions.Emit(enterLoop);
+            _loops.Push(enterLoop);
             CompileAsVoid(node.Body);
+            _loops.Pop();
 
             // emit loop branch:
             Instructions.EmitBranch(continueLabel.GetLabel(this), expr.Type != typeof(void), false);
@@ -1050,11 +1055,19 @@ namespace Microsoft.Scripting.Interpreter {
                 Compile(node.Value);
             }
 
-            Instructions.EmitGoto(labelInfo.GetLabel(this), node.Type != typeof(void), node.Value is not null && node.Value.Type != typeof(void));
+            Instructions.EmitGoto(GetJumpLabel(node.Target, labelInfo), node.Type != typeof(void), node.Value is not null && node.Value.Type != typeof(void));
         }
 
         public BranchLabel GetBranchLabel(LabelTarget target) {
-            return ReferenceLabel(target).GetLabel(this);
+            return GetJumpLabel(target, ReferenceLabel(target));
+        }
+
+        private BranchLabel GetJumpLabel(LabelTarget target, LabelInfo labelInfo) {
+            BranchLabel label = labelInfo.GetLabel(this);
+            foreach (var loop in _loops) {
+                loop.AddLabel(target, label);
+            }
+            return label;
         }
 
         public void PushLabelBlock(LabelScopeKind type) {
@@ -1169,14 +1182,6 @@ namespace Microsoft.Scripting.Interpreter {
                     DefineLabel(label.Target);
                 }
             }
-        }
-
-        private HybridReferenceDictionary<LabelTarget, BranchLabel> GetBranchMapping() {
-            var newLabelMapping = new HybridReferenceDictionary<LabelTarget, BranchLabel>(_treeLabels.Count);
-            foreach (var kvp in _treeLabels) {
-                newLabelMapping[kvp.Key] = kvp.Value.GetLabel(this);
-            }
-            return newLabelMapping;
         }
 
         private void CompileThrowUnaryExpression(Expression expr, bool asVoid) {

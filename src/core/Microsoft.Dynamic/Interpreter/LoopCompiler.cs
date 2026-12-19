@@ -48,11 +48,12 @@ namespace Microsoft.Scripting.Interpreter {
         // variables which are defined and used within the loop
         private HashSet<ParameterExpression>? _loopLocals;
 
-        private readonly HybridReferenceDictionary<LabelTarget, BranchLabel> _labelMapping;
+        // the labels which the jumps in the loop go to, null if there are no jumps
+        private readonly HybridReferenceDictionary<LabelTarget, BranchLabel>? _labelMapping;
         private readonly int _loopStartInstructionIndex;
         private readonly int _loopEndInstructionIndex;
 
-        internal LoopCompiler(LoopExpression loop, HybridReferenceDictionary<LabelTarget, BranchLabel> labelMapping, Dictionary<ParameterExpression, LocalVariable> locals,
+        internal LoopCompiler(LoopExpression loop, HybridReferenceDictionary<LabelTarget, BranchLabel>? labelMapping, Dictionary<ParameterExpression, LocalVariable> locals,
             Dictionary<ParameterExpression, LocalVariable>? closureVariables, int loopStartInstructionIndex, int loopEndInstructionIndex) {
             _loop = loop;
             _outerVariables = locals;
@@ -131,7 +132,7 @@ namespace Microsoft.Scripting.Interpreter {
             // TODO: Is it possible for an inner reducible node of the loop to rely on nodes produced by reducing outer reducible nodes? 
 
             // Unknown label => must be within the loop:
-            if (!_labelMapping.TryGetValue(target, out BranchLabel? label)) {
+            if (_labelMapping is null || !_labelMapping.TryGetValue(target, out BranchLabel? label)) {
                 return node.Update(target, value);
             }
 
