@@ -297,11 +297,6 @@ IsTests.CheckIListOfCustom2IsCustomArrayTest(useInterpreter: True)
 IsTests.CheckIListOfCustomIsObjectArrayTest(useInterpreter: True)
 IsTests.CheckIListOfInterfaceIsObjectArrayTest(useInterpreter: True)
 
-# Instance methods/properties of Nullable<T> (GetValueOrDefault, HasValue, Value, ...): TargetException "Non-static method requires a target"
-BlockTests.MutableValue_Nullable(useInterpreter: True)
-Compiler_Tests.TestNullableMethods(useInterpreter: True)
-MemberAccessTests.NullNullableValueException(useInterpreter: True)
-
 # Custom delegate types (LightLambda.CreateCustomDelegate): ref arguments aren't written back
 ConvertTests.CustomConversionNotStandardNameFromByRef(useInterpreter: True)
 OpAssign.ConvertOpWriteByRefParameterOverloadedOperator(useInterpreter: True)
@@ -371,13 +366,6 @@ ExceptionHandlingExpressions.ThrownNonExceptionPassesThroughNonMatchingHandlers(
 TypeIs.TypePointer(useInterpreter: True)
 
 ## Different exception, or none, where the BCL throws
-
-# Instance call/field/indexer on a null instance: no NullReferenceException (call succeeds), or TargetException
-CallTests.Call_InstanceNullInside_ThrowsNullReferenceExceptionOnInvocation(useInterpreter: True)
-MemberAccessTests.CheckMemberAccessClassInstanceFieldAssignNullReferenceTest(useInterpreter: True)
-MemberAccessTests.CheckMemberAccessClassInstanceFieldNullReferenceTest(useInterpreter: True)
-MemberAccessTests.CheckMemberAccessClassInstanceIndexerAssignNullReferenceTest(useInterpreter: True)
-MemberAccessTests.CheckMemberAccessClassInstanceIndexerNullReferenceTest(useInterpreter: True)
 
 # Invalid trees accepted where the BCL throws InvalidOperationException: rethrow in a finally/fault inside a catch, jump out of a finally, jump into an expression with a value
 Break.JumpInWithValue(useInterpreter: True)

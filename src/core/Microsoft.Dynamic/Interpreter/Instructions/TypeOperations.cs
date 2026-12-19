@@ -157,12 +157,24 @@ namespace Microsoft.Scripting.Interpreter {
         public override int ConsumedStack => 1;
         public override int ProducedStack => 1;
 
+        // the message of the exception which Nullable<T>.Value throws, which depends on the runtime and its language
+        private static readonly string NoValueMessage = GetNoValueMessage();
+
         private RequireNullableValueInstruction() {
+        }
+
+        private static string GetNoValueMessage() {
+            try {
+                int? empty = null;
+                return empty!.Value.ToString();
+            } catch (InvalidOperationException e) {
+                return e.Message;
+            }
         }
 
         public override int Run(InterpretedFrame frame) {
             if (frame.Peek() is null) {
-                throw new InvalidOperationException("Nullable object must have a value.");
+                throw new InvalidOperationException(NoValueMessage);
             }
             return +1;
         }

@@ -1409,6 +1409,12 @@ namespace Microsoft.Scripting.Interpreter {
                 _forceCompile = true;
             }
 
+            // A null T? is a null reference, which has no methods to call, yet the methods which Nullable<T> inherits
+            // from object can be called on it (ToString, GetHashCode and Equals take it as an empty value).
+            if (node.Object is not null && TypeUtils.IsNullableType(node.Object.Type)) {
+                _forceCompile = true;
+            }
+
 
             if (!node.Method.IsStatic) {
                 Compile(node.Object!); // instance method calls have an instance
@@ -1480,6 +1486,12 @@ namespace Microsoft.Scripting.Interpreter {
                 return;
             }
 
+            // MethodInfoCallInstruction checks the instance on its own
+            if (!method.IsStatic && !method.IsVirtual && !method.DeclaringType!.IsValueType // instance methods have a declaring type
+                && instruction is not MethodInfoCallInstruction) {
+                instruction = new NonVirtualCallInstruction((CallInstruction)instruction);
+            }
+
             Instructions.Emit(instruction);
         }
 
@@ -1523,6 +1535,9 @@ namespace Microsoft.Scripting.Interpreter {
                     }
                 } else {
                     Compile(node.Expression!); // instance fields have an instance
+                    // TODO: the instance can be a Nullable<T>, whose fields are private. Compiled code reads them through
+                    // the address of the struct, so a null T? gives their default values, and the interpreter cannot access
+                    // them at all. The same applies to storing into a field (see StoreFieldInstruction).
                     Instructions.EmitLoadField(fi);
                 }
                 return;
@@ -1532,6 +1547,18 @@ namespace Microsoft.Scripting.Interpreter {
                 var method = pi.GetGetMethod(true) ?? throw new InvalidOperationException($"Property {pi.Name} has no get accessor.");
                 if (node.Expression is not null) {
                     Compile(node.Expression);
+
+                    // a null T? is a null reference, which can't be used to invoke members of Nullable<T>
+                    if (TypeUtils.IsNullableType(node.Expression.Type)) {
+                        if (pi.Name == "HasValue") {
+                            // a non-null T? is a boxed T
+                            Instructions.EmitTypeIs(TypeUtils.GetNonNullableType(node.Expression.Type));
+                        } else {
+                            Debug.Assert(pi.Name == "Value");
+                            Instructions.EmitRequireNullableValue();
+                        }
+                        return;
+                    }
                 }
                 EmitCall(method);
                 return;
