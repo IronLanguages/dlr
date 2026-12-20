@@ -35,7 +35,8 @@ namespace Microsoft.Scripting.Interpreter {
         public int InstructionIndex;
 
         /// <summary>
-        ///   While a loop that the interpreter compiled runs, the instruction index of the last sequence point in the loop that it passed.
+        ///   While a loop that the interpreter compiled runs, the instruction index of the last sequence point in the loop that it passed,
+        ///   or of the loop itself until it passes one.
         /// </summary>
         /// <remarks>
         ///   A compiled loop doesn't update <see cref="InstructionIndex"/>, which stays at the loop while the loop runs, so it records its

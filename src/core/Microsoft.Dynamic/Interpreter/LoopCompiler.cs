@@ -55,7 +55,6 @@ namespace Microsoft.Scripting.Interpreter {
         // the debug infos of the interpreter, and the instruction indexes of the sequence points in the loop, by file and lines
         private readonly DebugInfo[] _debugInfos;
         private Dictionary<Tuple<string?, int, int>, int>? _sequencePoints;
-        private bool _recordsSequencePoints;
         // the depth of the nested lambdas being visited, whose sequence points the loop doesn't record
         private int _lambdaDepth;
 
@@ -80,10 +79,9 @@ namespace Microsoft.Scripting.Interpreter {
             var body = new ReadOnlyCollectionBuilder<Expression>();
             var finallyClause = new ReadOnlyCollectionBuilder<Expression>();
 
-            if (_recordsSequencePoints) {
-                // until the loop passes its first sequence point, the debug info is that of the loop
-                body.Add(RecordSequencePoint(_loopStartInstructionIndex));
-            }
+            // until the loop passes its first sequence point, the debug info is that of the loop, also when the loop has no sequence points
+            // and the field still holds one that an earlier loop of the frame passed
+            body.Add(RecordSequencePoint(_loopStartInstructionIndex));
 
             foreach (var variable in _loopVariables) {
                 if (!_outerVariables.TryGetValue(variable.Key, out LocalVariable? local)) {
@@ -141,8 +139,9 @@ namespace Microsoft.Scripting.Interpreter {
             // The compiled loop doesn't update InterpretedFrame.InstructionIndex, so it records the sequence points it passes instead.
             // A cleared sequence point (ClearDebugInfo) isn't recorded: the statement before it stays the current one. Nor is a sequence
             // point of a nested lambda, which may run when the loop doesn't, or doesn't run anymore.
+            // A sequence point is recorded by its instruction index. A statement without instructions shares it with what follows the
+            // statement, so the debug info is that of the next statement, or a clearance, rather than that of the statement.
             if (_lambdaDepth == 0 && !node.IsClear && TryGetSequencePoint(node, out int index)) {
-                _recordsSequencePoints = true;
                 return RecordSequencePoint(index);
             }
             return node;
