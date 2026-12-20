@@ -28,9 +28,9 @@ namespace Microsoft.Scripting.Hosting.Shell {
         private int? _terminatingExitCode;
         private int _exitCode = 1;
 
-        protected IConsole Console { get { return _console ?? throw new InvalidOperationException("The command line is not running."); } }
-        protected ConsoleOptions Options { get { return _options ?? throw new InvalidOperationException("The command line is not running."); } }
-        protected ScriptEngine Engine { get { return _engine ?? throw new InvalidOperationException("The command line is not running."); } }
+        protected IConsole Console { get { return _console ?? throw Error.CommandLineNotRunning(); } }
+        protected ConsoleOptions Options { get { return _options ?? throw Error.CommandLineNotRunning(); } }
+        protected ScriptEngine Engine { get { return _engine ?? throw Error.CommandLineNotRunning(); } }
         public ScriptScope? ScriptScope { get { return _scope; } protected set { _scope = value; } }
         public int ExitCode { get { return _exitCode; } protected set { _exitCode = value; } }
 
@@ -58,7 +58,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             }
         }
 
-        private ScriptScope CurrentScope { get { return _scope ?? throw new InvalidOperationException("The command line has no scope."); } }
+        private ScriptScope CurrentScope { get { return _scope ?? throw Error.CommandLineHasNoScope(); } }
 
         protected virtual string Prompt { get { return ">>> "; } }
         public virtual string PromptContinuation { get { return "... "; } }
@@ -260,7 +260,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         protected virtual void UnhandledException(Exception e) {
-            ExceptionOperations exceptionOperations = Engine.GetService<ExceptionOperations>() ?? throw new InvalidOperationException("The engine does not provide exception operations.");
+            ExceptionOperations exceptionOperations = Engine.GetService<ExceptionOperations>() ?? throw Error.NoExceptionOperations();
             Console.WriteLine(exceptionOperations.FormatException(e), Style.Error);
         }
 
@@ -327,8 +327,8 @@ namespace Microsoft.Scripting.Hosting.Shell {
         protected object? ExecuteCommand(ScriptSource source) {
             ErrorListener errorListener = new ErrorSinkProxyListener(ErrorSink);
             CompiledCode compiledCode = source.Compile(Engine.GetCompilerOptions(CurrentScope), errorListener)
-                ?? throw new InvalidOperationException("The command could not be compiled.");
-            ICommandDispatcher commandDispatcher = _commandDispatcher ?? throw new InvalidOperationException("The command line has not been initialized.");
+                ?? throw Error.CommandCouldNotBeCompiled();
+            ICommandDispatcher commandDispatcher = _commandDispatcher ?? throw Error.CommandLineNotInitialized();
             return commandDispatcher.Execute(compiledCode, CurrentScope);
         }
 

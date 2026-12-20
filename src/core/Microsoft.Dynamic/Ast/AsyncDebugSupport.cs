@@ -91,9 +91,11 @@ namespace Microsoft.Scripting.Ast {
         ///   Instruments <paramref name="body"/> to report its sequence points and the exceptions it handles.
         /// </summary>
         /// <remarks>
-        ///   Each <see cref="DebugInfoExpression"/> becomes <c>{ yield DebugPoint(cookie); rethrow-if-pending }</c> on
+        ///   Each <see cref="DebugInfoExpression"/> becomes the debug point <c>{ yield DebugYieldValue; rethrow-if-pending }</c> on
         ///   <paramref name="yieldLabel"/>, the label the body's awaits and yields are sliced on, and each exception handler first reports
-        ///   the exception it handles. The rethrow lets an exception raised by the trace callback surface inside the body. The blocks that
+        ///   the exception it handles. The yield carries the cookie of its sequence point as yield marker, which makes the body's state
+        ///   machine an <see cref="Runtime.IDebuggableGenerator"/>: the tracer reads the cookie from it, and can make the body resume at
+        ///   another debug point. The rethrow lets an exception raised by the trace callback surface inside the body. The blocks that
         ///   contain a debug point give up their variables to <see cref="TraceStateMachine"/>.
         /// </remarks>
         internal Expression InjectDebugPoints(Expression body, LabelTarget yieldLabel) {
@@ -104,7 +106,7 @@ namespace Microsoft.Scripting.Ast {
             }
 
             _functionInfo = DebugContext.CreateFunctionInfo(
-                generatorFactory: null,     // the frame cannot be remapped to a generator, so it cannot change its location either
+                generatorFactory: null,     // the frame runs in the body's own state machine from the start, so it is never remapped
                 _name ?? "<async>",
                 injector.SequencePoints,
                 injector.VariableScopeMap,
@@ -189,9 +191,9 @@ namespace Microsoft.Scripting.Ast {
         ///   Rewrites the debug info and the exception handlers of an async body for <see cref="TracingStateMachine"/>.
         /// </summary>
         /// <remarks>
-        ///   Each <see cref="DebugInfoExpression"/> becomes a yield of a <see cref="DebugPoint"/> on the body's own yield label, recording
-        ///   the source span and the variables in scope per cookie, and each catch block first reports the exception to the tracer. This
-        ///   mirrors what <c>DebugInfoRewriter</c> does to a synchronous body.
+        ///   Each <see cref="DebugInfoExpression"/> becomes a debug point: a yield on the body's own yield label, with its cookie as yield
+        ///   marker, recording the source span and the variables in scope per cookie. Each catch block first reports the exception to the
+        ///   tracer. This mirrors what <c>DebugInfoRewriter</c> does to a synchronous body.
         /// </remarks>
         private sealed class DebugPointInjector : ExpressionVisitor {
             private readonly AsyncDebugSupport _support;
@@ -234,7 +236,7 @@ namespace Microsoft.Scripting.Ast {
 
                 return Expression.Block(
                     typeof(void),
-                    Utils.YieldReturn(_yieldLabel, Expression.Constant(new DebugPoint(cookie))),
+                    Utils.YieldReturn(_yieldLabel, Expression.Constant(DebugContext.DebugYieldValue), cookie),
                     AsyncRewriter.RethrowIfPending(_support._exceptionSlot));
             }
 

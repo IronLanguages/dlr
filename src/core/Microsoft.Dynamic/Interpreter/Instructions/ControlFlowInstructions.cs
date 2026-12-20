@@ -428,6 +428,7 @@ namespace Microsoft.Scripting.Interpreter {
         private readonly Lock _compileLock = new();
         private Dictionary<ParameterExpression, LocalVariable>? _variables;
         private Dictionary<ParameterExpression, LocalVariable>? _closureVariables;
+        private HybridReferenceDictionary<LabelTarget, BranchLabel>? _labels; // null if the loop has no jumps
         private LoopExpression? _loop;
         private int _loopEnd;
         private int _compilationThreshold;
@@ -438,6 +439,19 @@ namespace Microsoft.Scripting.Interpreter {
             _closureVariables = locals.ClosureVariables;
             _compilationThreshold = compilationThreshold;
             _instructionIndex = instructionIndex;
+        }
+
+        /// <summary>
+        /// Records the label which a jump in the loop goes to. A label target can be defined more than once in a lambda,
+        /// e.g. in the copies of a catch handler made by the light exception rewriter, so the lambda can't map it to one label.
+        /// </summary>
+        /// <remarks>
+        /// If the loop contains both copies, a target defined in them has two labels, both within the loop, so either one tells
+        /// the loop compiler that the jump stays in the loop. A target outside of the loop which both copies jump to is defined
+        /// in a scope around them, so it has one label.
+        /// </remarks>
+        internal void AddLabel(LabelTarget target, BranchLabel label) {
+            (_labels ??= new())[target] = label;
         }
 
         internal void FinishLoop(int loopEnd) {
@@ -486,7 +500,7 @@ namespace Microsoft.Scripting.Interpreter {
                 PerfTrack.NoteEvent(PerfTrack.Categories.Compiler, "Interpreted loop compiled");
 
                 InterpretedFrame frame = (InterpretedFrame)frameObj!; // Run passes the frame, also as the task state
-                var compiler = new LoopCompiler(_loop, frame.Interpreter.LabelMapping, _variables, _closureVariables, frame.Interpreter._debugInfos, _instructionIndex, _loopEnd);
+                var compiler = new LoopCompiler(_loop, _labels, _variables, _closureVariables, frame.Interpreter._debugInfos, _instructionIndex, _loopEnd);
                 var instructions = frame.Interpreter.Instructions.Instructions;
 
                 // replace this instruction with an optimized one:
@@ -496,6 +510,7 @@ namespace Microsoft.Scripting.Interpreter {
                 _loop = null;
                 _variables = null;
                 _closureVariables = null;
+                _labels = null;
             }
         }
     }

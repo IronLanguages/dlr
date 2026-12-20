@@ -82,7 +82,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
             _remoteOutputReceived.WaitOne();
 
             if (process.HasExited) {
-                throw new RemoteRuntimeStartupException("Remote runtime terminated during startup with exitcode " + process.ExitCode);
+                throw new RemoteRuntimeStartupException(Strings.RemoteRuntimeTerminatedDuringStartup(process.ExitCode));
             }
         }
 
@@ -123,7 +123,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
             _remoteOutputReceived.Set();
 
             // Nudge the ConsoleHost to exit the REPL loop
-            Terminate((_remoteRuntimeProcess ?? throw new InvalidOperationException("The remote runtime process has been disposed.")).ExitCode);
+            Terminate((_remoteRuntimeProcess ?? throw Error.RemoteRuntimeProcessDisposed()).ExitCode);
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Security", "CA2109:ReviewVisibleEventHandlers")] // TODO: This is protected only for test code, which could be rewritten to not require this to be protected
@@ -162,12 +162,12 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
 
         protected override CommandLine CreateCommandLine() {
             return new RemoteConsoleCommandLine(
-                _scriptScope ?? throw new InvalidOperationException("The remote runtime has not been started."),
-                _remoteCommandDispatcher ?? throw new InvalidOperationException("The remote runtime has not been started."),
+                _scriptScope ?? throw Error.RemoteRuntimeNotStarted(),
+                _remoteCommandDispatcher ?? throw Error.RemoteRuntimeNotStarted(),
                 _remoteOutputReceived);
         }
 
-        public ScriptScope? ScriptScope { get { return (CommandLine ?? throw new InvalidOperationException("The command line has not been created.")).ScriptScope; } }
+        public ScriptScope? ScriptScope { get { return (CommandLine ?? throw Error.NoCommandLine()).ScriptScope; } }
         public Process? RemoteRuntimeProcess { get { return _remoteRuntimeProcess; } }
 
         // TODO: We have to catch all exceptions as we are executing user code in the remote runtime, and we cannot control what 
@@ -175,7 +175,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
         // instead of propagating exceptions back from the remote runtime.
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Design", "CA1031:DoNotCatchGeneralExceptionTypes")]
         protected override void UnhandledException(ScriptEngine engine, Exception e) {
-            var commandLine = (RemoteConsoleCommandLine?)CommandLine ?? throw new InvalidOperationException("The command line has not been created.");
+            var commandLine = (RemoteConsoleCommandLine?)CommandLine ?? throw Error.NoCommandLine();
             commandLine.UnhandledExceptionWorker(e);
         }
         /// <summary>
@@ -194,7 +194,7 @@ namespace Microsoft.Scripting.Hosting.Shell.Remote {
         /// </summary>
         /// <returns>true if a Thread.Abort was actually called. false if there is no active call to Execute</returns>
         public bool AbortCommand() {
-            return (_remoteCommandDispatcher ?? throw new InvalidOperationException("The remote runtime has not been started.")).AbortCommand();
+            return (_remoteCommandDispatcher ?? throw Error.RemoteRuntimeNotStarted()).AbortCommand();
         }
 
         public override int Run(string[] args) {

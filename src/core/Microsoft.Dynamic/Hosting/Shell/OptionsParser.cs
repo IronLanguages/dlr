@@ -38,19 +38,19 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         public ScriptRuntimeSetup RuntimeSetup {
-            get { return _runtimeSetup ?? throw new InvalidOperationException("No arguments are being parsed."); }
+            get { return _runtimeSetup ?? throw Error.NoArgumentsBeingParsed(); }
         }
 
         public LanguageSetup LanguageSetup {
-            get { return _languageSetup ?? throw new InvalidOperationException("No arguments are being parsed."); }
+            get { return _languageSetup ?? throw Error.NoArgumentsBeingParsed(); }
         }
 
         public PlatformAdaptationLayer Platform {
-            get { return _platform ?? throw new InvalidOperationException("No arguments are being parsed."); }
+            get { return _platform ?? throw Error.NoArgumentsBeingParsed(); }
         }
 
         private string[] Args {
-            get { return _args ?? throw new InvalidOperationException("No arguments are being parsed."); }
+            get { return _args ?? throw Error.NoArgumentsBeingParsed(); }
         }
 
         public abstract ConsoleOptions CommonConsoleOptions {
@@ -113,7 +113,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
             if (_current < Args.Length)
                 return Args[_current];
 
-            throw new InvalidOptionException($"Argument expected for the {(_current > 0 ? Args[_current - 1] : string.Empty)} option.");
+            throw Error.ArgumentExpected(_current > 0 ? Args[_current - 1] : string.Empty);
         }
 
         protected string PopNextArg() {
@@ -127,7 +127,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
         }
 
         protected static Exception InvalidOptionValue(string option, string value) {
-            return new InvalidOptionException($"'{value}' is not a valid value for option '{option}'");
+            return Error.InvalidOptionValue(option, value);
         }
 
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Performance", "CA1814:PreferJaggedArraysOverMultidimensional")] // TODO: fix
@@ -246,7 +246,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
                         "dark" => true,
                         "light" => false,
                         null => null,
-                        _ => throw new InvalidOptionException($"Argument for -X:{arg} option must be \"dark\" or \"light\".")
+                        _ => throw Error.ArgumentMustBeDarkOrLight("-X:" + arg)
                     };
                     break;
 
@@ -264,7 +264,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
 #if FEATURE_REFEMIT
 
                 case "AssembliesDir":
-                    if (string.IsNullOrEmpty(val)) throw new InvalidOptionException($"Argument expected for the -X:{arg} option.");
+                    if (string.IsNullOrEmpty(val)) throw Error.ArgumentExpected("-X:" + arg);
                     _assembliesDir = val;
                     if (_saveAssemblies) {
                         Snippets.SetSaveAssemblies(true, _assembliesDir);
@@ -294,7 +294,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
                 case "CompilationThreshold":
                     int threshold;
                     if (!int.TryParse(val, out threshold)) {
-                        throw new InvalidOptionException($"The argument for the -X:{arg} option must be an integer.");
+                        throw Error.ArgumentMustBeInteger("-X:" + arg);
                     }
                     LanguageSetup.Options["CompilationThreshold"] = threshold;
                     break;
@@ -309,7 +309,7 @@ namespace Microsoft.Scripting.Hosting.Shell {
 
 #if FEATURE_REMOTING
                 case Remote.RemoteRuntimeServer.RemoteRuntimeArg:
-                    if (string.IsNullOrEmpty(val)) throw new InvalidOptionException($"Argument expected for the -X:{arg} option.");
+                    if (string.IsNullOrEmpty(val)) throw Error.ArgumentExpected("-X:" + arg);
                     ConsoleOptions.RemoteRuntimeChannel = val;
                     break;
 #endif

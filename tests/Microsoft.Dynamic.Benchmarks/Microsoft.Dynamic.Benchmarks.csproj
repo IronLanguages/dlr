@@ -8,6 +8,7 @@
     <TargetFrameworks Condition="'$(OS)' == 'Windows_NT'">$(TargetFrameworks);net462</TargetFrameworks>
 
     <!-- Output to local bin directory to avoid conflicts with other projects -->
+    <BaseOutputPath>bin\</BaseOutputPath>
     <OutputPath>bin\$(Configuration)\</OutputPath>
 
     <!-- Benchmarks need optimized builds; Debug config would distort results -->

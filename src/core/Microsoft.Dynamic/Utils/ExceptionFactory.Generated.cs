@@ -254,10 +254,10 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
-        /// A string like  "Cannot cast from type '{0}' to type '{1}"
+        /// A string like  "Cannot cast from type '{0}' to type '{1}'."
         /// </summary>
         internal static string InvalidCast(object p0, object p1) {
-            return FormatString("Cannot cast from type '{0}' to type '{1}", p0, p1);
+            return FormatString("Cannot cast from type '{0}' to type '{1}'.", p0, p1);
         }
 
         /// <summary>
@@ -680,6 +680,208 @@ namespace Microsoft.Scripting {
             return FormatString("Non-verifiable assembly generated: {0}:\nAssembly preserved as {1}\nError text:\n{2}\n", p0, p1, p2);
         }
 
+        /// <summary>
+        /// A string like  "No arguments are being parsed."
+        /// </summary>
+        internal static string NoArgumentsBeingParsed {
+            get {
+                return "No arguments are being parsed.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "Argument expected for the {0} option."
+        /// </summary>
+        internal static string ArgumentExpected(object p0) {
+            return FormatString("Argument expected for the {0} option.", p0);
+        }
+
+        /// <summary>
+        /// A string like  "'{1}' is not a valid value for option '{0}'"
+        /// </summary>
+        internal static string InvalidOptionValue(object p0, object p1) {
+            return FormatString("'{1}' is not a valid value for option '{0}'", p0, p1);
+        }
+
+        /// <summary>
+        /// A string like  "Argument for {0} option must be "dark" or "light"."
+        /// </summary>
+        internal static string ArgumentMustBeDarkOrLight(object p0) {
+            return FormatString("Argument for {0} option must be \"dark\" or \"light\".", p0);
+        }
+
+        /// <summary>
+        /// A string like  "The argument for the {0} option must be an integer."
+        /// </summary>
+        internal static string ArgumentMustBeInteger(object p0) {
+            return FormatString("The argument for the {0} option must be an integer.", p0);
+        }
+
+        /// <summary>
+        /// A string like  "Unknown language id '{0}'."
+        /// </summary>
+        internal static string UnknownLanguageId(object p0) {
+            return FormatString("Unknown language id '{0}'.", p0);
+        }
+
+        /// <summary>
+        /// A string like  "The command line is not running."
+        /// </summary>
+        internal static string CommandLineNotRunning {
+            get {
+                return "The command line is not running.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The command line has not been initialized."
+        /// </summary>
+        internal static string CommandLineNotInitialized {
+            get {
+                return "The command line has not been initialized.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The command line has no scope."
+        /// </summary>
+        internal static string CommandLineHasNoScope {
+            get {
+                return "The command line has no scope.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The command could not be compiled."
+        /// </summary>
+        internal static string CommandCouldNotBeCompiled {
+            get {
+                return "The command could not be compiled.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The command line has not been created."
+        /// </summary>
+        internal static string NoCommandLine {
+            get {
+                return "The command line has not been created.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The engine does not provide exception operations."
+        /// </summary>
+        internal static string NoExceptionOperations {
+            get {
+                return "The engine does not provide exception operations.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The console host has not been started."
+        /// </summary>
+        internal static string ConsoleHostNotStarted {
+            get {
+                return "The console host has not been started.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The console options have not been parsed."
+        /// </summary>
+        internal static string ConsoleOptionsNotParsed {
+            get {
+                return "The console options have not been parsed.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The engine has not been created."
+        /// </summary>
+        internal static string EngineNotCreated {
+            get {
+                return "The engine has not been created.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The console host does not specify a language provider."
+        /// </summary>
+        internal static string NoLanguageProvider {
+            get {
+                return "The console host does not specify a language provider.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The language provider type '{0}' has no assembly-qualified name."
+        /// </summary>
+        internal static string NoAssemblyQualifiedName(object p0) {
+            return FormatString("The language provider type '{0}' has no assembly-qualified name.", p0);
+        }
+
+        /// <summary>
+        /// A string like  "No language specified."
+        /// </summary>
+        internal static string NoLanguageSpecified {
+            get {
+                return "No language specified.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "No file to run has been specified."
+        /// </summary>
+        internal static string NoFileToRun {
+            get {
+                return "No file to run has been specified.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The remote runtime has not been started."
+        /// </summary>
+        internal static string RemoteRuntimeNotStarted {
+            get {
+                return "The remote runtime has not been started.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "The remote runtime process has been disposed."
+        /// </summary>
+        internal static string RemoteRuntimeProcessDisposed {
+            get {
+                return "The remote runtime process has been disposed.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "No remote console host is running."
+        /// </summary>
+        internal static string NoRemoteConsoleHost {
+            get {
+                return "No remote console host is running.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "Console thread is already running."
+        /// </summary>
+        internal static string ConsoleThreadAlreadyRunning {
+            get {
+                return "Console thread is already running.";
+            }
+        }
+
+        /// <summary>
+        /// A string like  "Remote runtime terminated during startup with exitcode {0}"
+        /// </summary>
+        internal static string RemoteRuntimeTerminatedDuringStartup(object p0) {
+            return FormatString("Remote runtime terminated during startup with exitcode {0}", p0);
+        }
+
     }
     /// <summary>
     ///    Strongly-typed and parameterized exception factory.
@@ -701,7 +903,7 @@ namespace Microsoft.Scripting {
         }
 
         /// <summary>
-        /// InvalidOperationException with message like "Cannot cast from type '{0}' to type '{1}"
+        /// InvalidOperationException with message like "Cannot cast from type '{0}' to type '{1}'."
         /// </summary>
         internal static Exception InvalidCast(object p0, object p1) {
             return new InvalidOperationException(Strings.InvalidCast(p0, p1));
@@ -1062,6 +1264,167 @@ namespace Microsoft.Scripting {
         /// </summary>
         internal static Exception VerificationException(object p0, object p1, object p2) {
             return new System.Security.VerificationException(Strings.VerificationException(p0, p1, p2));
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "No arguments are being parsed."
+        /// </summary>
+        internal static Exception NoArgumentsBeingParsed() {
+            return new InvalidOperationException(Strings.NoArgumentsBeingParsed);
+        }
+
+        /// <summary>
+        /// Microsoft.Scripting.Hosting.Shell.InvalidOptionException with message like "Argument expected for the {0} option."
+        /// </summary>
+        internal static Exception ArgumentExpected(object p0) {
+            return new Microsoft.Scripting.Hosting.Shell.InvalidOptionException(Strings.ArgumentExpected(p0));
+        }
+
+        /// <summary>
+        /// Microsoft.Scripting.Hosting.Shell.InvalidOptionException with message like "'{1}' is not a valid value for option '{0}'"
+        /// </summary>
+        internal static Exception InvalidOptionValue(object p0, object p1) {
+            return new Microsoft.Scripting.Hosting.Shell.InvalidOptionException(Strings.InvalidOptionValue(p0, p1));
+        }
+
+        /// <summary>
+        /// Microsoft.Scripting.Hosting.Shell.InvalidOptionException with message like "Argument for {0} option must be "dark" or "light"."
+        /// </summary>
+        internal static Exception ArgumentMustBeDarkOrLight(object p0) {
+            return new Microsoft.Scripting.Hosting.Shell.InvalidOptionException(Strings.ArgumentMustBeDarkOrLight(p0));
+        }
+
+        /// <summary>
+        /// Microsoft.Scripting.Hosting.Shell.InvalidOptionException with message like "The argument for the {0} option must be an integer."
+        /// </summary>
+        internal static Exception ArgumentMustBeInteger(object p0) {
+            return new Microsoft.Scripting.Hosting.Shell.InvalidOptionException(Strings.ArgumentMustBeInteger(p0));
+        }
+
+        /// <summary>
+        /// Microsoft.Scripting.Hosting.Shell.InvalidOptionException with message like "Unknown language id '{0}'."
+        /// </summary>
+        internal static Exception UnknownLanguageId(object p0) {
+            return new Microsoft.Scripting.Hosting.Shell.InvalidOptionException(Strings.UnknownLanguageId(p0));
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The command line is not running."
+        /// </summary>
+        internal static Exception CommandLineNotRunning() {
+            return new InvalidOperationException(Strings.CommandLineNotRunning);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The command line has not been initialized."
+        /// </summary>
+        internal static Exception CommandLineNotInitialized() {
+            return new InvalidOperationException(Strings.CommandLineNotInitialized);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The command line has no scope."
+        /// </summary>
+        internal static Exception CommandLineHasNoScope() {
+            return new InvalidOperationException(Strings.CommandLineHasNoScope);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The command could not be compiled."
+        /// </summary>
+        internal static Exception CommandCouldNotBeCompiled() {
+            return new InvalidOperationException(Strings.CommandCouldNotBeCompiled);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The command line has not been created."
+        /// </summary>
+        internal static Exception NoCommandLine() {
+            return new InvalidOperationException(Strings.NoCommandLine);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The engine does not provide exception operations."
+        /// </summary>
+        internal static Exception NoExceptionOperations() {
+            return new InvalidOperationException(Strings.NoExceptionOperations);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The console host has not been started."
+        /// </summary>
+        internal static Exception ConsoleHostNotStarted() {
+            return new InvalidOperationException(Strings.ConsoleHostNotStarted);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The console options have not been parsed."
+        /// </summary>
+        internal static Exception ConsoleOptionsNotParsed() {
+            return new InvalidOperationException(Strings.ConsoleOptionsNotParsed);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The engine has not been created."
+        /// </summary>
+        internal static Exception EngineNotCreated() {
+            return new InvalidOperationException(Strings.EngineNotCreated);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The console host does not specify a language provider."
+        /// </summary>
+        internal static Exception NoLanguageProvider() {
+            return new InvalidOperationException(Strings.NoLanguageProvider);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The language provider type '{0}' has no assembly-qualified name."
+        /// </summary>
+        internal static Exception NoAssemblyQualifiedName(object p0) {
+            return new InvalidOperationException(Strings.NoAssemblyQualifiedName(p0));
+        }
+
+        /// <summary>
+        /// Microsoft.Scripting.Hosting.Shell.InvalidOptionException with message like "No language specified."
+        /// </summary>
+        internal static Exception NoLanguageSpecified() {
+            return new Microsoft.Scripting.Hosting.Shell.InvalidOptionException(Strings.NoLanguageSpecified);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "No file to run has been specified."
+        /// </summary>
+        internal static Exception NoFileToRun() {
+            return new InvalidOperationException(Strings.NoFileToRun);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The remote runtime has not been started."
+        /// </summary>
+        internal static Exception RemoteRuntimeNotStarted() {
+            return new InvalidOperationException(Strings.RemoteRuntimeNotStarted);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "The remote runtime process has been disposed."
+        /// </summary>
+        internal static Exception RemoteRuntimeProcessDisposed() {
+            return new InvalidOperationException(Strings.RemoteRuntimeProcessDisposed);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "No remote console host is running."
+        /// </summary>
+        internal static Exception NoRemoteConsoleHost() {
+            return new InvalidOperationException(Strings.NoRemoteConsoleHost);
+        }
+
+        /// <summary>
+        /// InvalidOperationException with message like "Console thread is already running."
+        /// </summary>
+        internal static Exception ConsoleThreadAlreadyRunning() {
+            return new InvalidOperationException(Strings.ConsoleThreadAlreadyRunning);
         }
 
     }
