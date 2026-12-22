@@ -162,7 +162,7 @@ namespace Microsoft.Scripting.Interpreter {
 
         public override int Run(InterpretedFrame frame) {
             if (frame.Peek() is null) {
-                throw new InvalidOperationException("Nullable object must have a value.");
+                _ = default(int?)!.Value; // throws the runtime's InvalidOperationException with framework-dependent message
             }
             return +1;
         }

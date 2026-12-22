@@ -249,6 +249,11 @@ namespace Microsoft.Scripting.Interpreter {
                 }
             }
 
+            // reflection would throw TargetException
+            if (args[0] is null && !_target.DeclaringType!.IsValueType) { // instance methods have a declaring type
+                throw new NullReferenceException();
+            }
+
             try {
                 return _target.Invoke(args[0], GetNonStaticArgs(args));
             } catch (TargetInvocationException e) {
