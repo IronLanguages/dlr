@@ -112,7 +112,13 @@ namespace Microsoft.Scripting.Interpreter {
                     return null;
                 }
                 //return the last one that is smaller
-                i = i - 1;
+                i--;
+            } else {
+                //several debug infos can have the same index, such as a clearance and the sequence point that follows it
+                //the binary search finds any one of them, but the last one is in effect
+                while (i + 1 < debugInfos.Length && debugInfos[i + 1].Index == index) {
+                    i++;
+                }
             }
 
             return debugInfos[i];

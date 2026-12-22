@@ -544,6 +544,138 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
+        [ThreadStatic]
+        private static List<int?> _recordedLines;
+
+        private static void RecordCurrentLine() {
+            _recordedLines.Add(Scripting.Interpreter.InterpretedFrame.CurrentFrame.Value?.GetCurrentDebugInfo()?.StartLine);
+        }
+
+        private static Expression CallRecordCurrentLine()
+            => Expression.Call(typeof(InterpreterTest).GetMethod(nameof(RecordCurrentLine), BindingFlags.NonPublic | BindingFlags.Static)!);
+
+        private static void AssertRecordedLines(Expression<Action> lambda, IEnumerable<int?> expected) {
+            // with a threshold of 1, a loop is compiled synchronously at its second iteration
+            foreach (int threshold in new[] { 1, int.MaxValue }) {
+                _recordedLines = new List<int?>();
+                Scripting.Generation.CompilerHelpers.LightCompile(lambda, threshold)();
+                Assert.That(_recordedLines, Is.EqualTo(expected), $"threshold {threshold}");
+            }
+        }
+
+        private static readonly SymbolDocumentInfo _loopDocument = Expression.SymbolDocument("loop.txt");
+
+        // { sequence point; statement; clearance }, a statement on a line of its own
+        private static Expression OnLine(int line, Expression statement) => Expression.Block(
+            Expression.DebugInfo(_loopDocument, line, 1, line, 20),
+            statement,
+            Expression.ClearDebugInfo(_loopDocument)
+        );
+
+        // loop { body; if (++i >= iterations) break; }, where the break has no sequence point
+        private static Expression MakeLoop(ParameterExpression i, int iterations, params Expression[] body) {
+            var done = Expression.Label("done");
+            var exit = Expression.IfThen(Expression.GreaterThanOrEqual(Expression.PreIncrementAssign(i), Expression.Constant(iterations)), Expression.Break(done));
+            return Expression.Loop(Expression.Block(body.Concat(new[] { exit })), done);
+        }
+
+        // { i = 0; loop { body; if (++i >= iterations) break; } }, with each statement on a line of its own, from line 1
+        private static Expression<Action> MakeLoopWithSequencePoints(Expression body, int iterations) {
+            var i = Expression.Variable(typeof(int), "i");
+            var done = Expression.Label("done");
+
+            return Expression.Lambda<Action>(
+                Expression.Block(new[] { i },
+                    OnLine(1, Expression.Assign(i, Expression.Constant(0))),
+                    Expression.Loop(
+                        Expression.Block(
+                            OnLine(3, body),
+                            OnLine(4, Expression.IfThen(Expression.GreaterThanOrEqual(Expression.PreIncrementAssign(i), Expression.Constant(iterations)), Expression.Break(done)))
+                        ),
+                        done
+                    )
+                )
+            );
+        }
+
+        [Test]
+        public void CurrentDebugInfoInCompiledLoopTest() {
+            AssertRecordedLines(MakeLoopWithSequencePoints(CallRecordCurrentLine(), iterations: 10), Enumerable.Repeat<int?>(3, 10));
+        }
+
+        [Test]
+        public void CurrentDebugInfoInCompiledLoopWithoutSequencePointsTest() {
+            // the loop is the statement on line 2, and its body has no sequence points
+            var i = Expression.Variable(typeof(int), "i");
+            var lambda = Expression.Lambda<Action>(
+                Expression.Block(new[] { i },
+                    OnLine(1, Expression.Assign(i, Expression.Constant(0))),
+                    OnLine(2, MakeLoop(i, 4, CallRecordCurrentLine()))
+                )
+            );
+
+            AssertRecordedLines(lambda, Enumerable.Repeat<int?>(2, 4));
+        }
+
+        [Test]
+        public void CurrentDebugInfoInCompiledLoopAfterAnotherLoopTest() {
+            // the second loop has no sequence points, so it must not report the last one that the first loop passed
+            var i = Expression.Variable(typeof(int), "i");
+            var lambda = Expression.Lambda<Action>(
+                Expression.Block(new[] { i },
+                    OnLine(1, Expression.Assign(i, Expression.Constant(0))),
+                    MakeLoop(i, 4, OnLine(2, CallRecordCurrentLine())),
+                    OnLine(3, Expression.Assign(i, Expression.Constant(0))),
+                    OnLine(4, MakeLoop(i, 4, CallRecordCurrentLine()))
+                )
+            );
+
+            AssertRecordedLines(lambda, Enumerable.Repeat<int?>(2, 4).Concat(Enumerable.Repeat<int?>(4, 4)));
+        }
+
+        [Test]
+        public void CurrentDebugInfoOfConsecutiveStatementsTest() {
+            // A statement whose first instruction is running has its sequence point at the index of the clearance of the statement
+            // before it. The interpreter runs into this when the call is the first instruction, and a compiled loop always does.
+            // The empty statement on line 6 has no instructions, so its sequence point and clearance also have the index of line 7.
+            var i = Expression.Variable(typeof(int), "i");
+            var lambda = Expression.Lambda<Action>(
+                Expression.Block(new[] { i },
+                    OnLine(1, Expression.Assign(i, Expression.Constant(0))),
+                    MakeLoop(i, 3, Enumerable.Range(2, 10).Select(line => OnLine(line, line == 6 ? Expression.Empty() : CallRecordCurrentLine())).ToArray())
+                )
+            );
+
+            var lines = Enumerable.Range(2, 10).Where(line => line != 6);
+            AssertRecordedLines(lambda, Enumerable.Repeat(lines, 3).SelectMany(l => l).Select(line => (int?)line));
+        }
+
+        [Test]
+        public void StackTraceOfExceptionFromCompiledLoopTest() {
+            // the statement at line 3 throws at the fifth iteration, when the loop is compiled with a threshold of 1
+            var throwing = MakeLoopWithSequencePoints(
+                Expression.Condition(
+                    Expression.Call(typeof(InterpreterTest).GetMethod(nameof(CountDown), BindingFlags.NonPublic | BindingFlags.Static)!),
+                    Expression.Throw(Expression.New(typeof(InvalidOperationException))),
+                    Expression.Empty()
+                ),
+                iterations: int.MaxValue
+            );
+
+            foreach (int threshold in new[] { 1, int.MaxValue }) {
+                _countDown = 5;
+                var e = Assert.Throws<InvalidOperationException>(() => Scripting.Generation.CompilerHelpers.LightCompile(throwing, threshold)());
+                var trace = Scripting.Interpreter.InterpretedFrame.GetExceptionStackTrace(e!);
+                Assert.That(trace, Is.Not.Null.And.Not.Empty, $"threshold {threshold}");
+                Assert.That(trace![0].DebugInfo?.StartLine, Is.EqualTo(3), $"threshold {threshold}");
+            }
+        }
+
+        [ThreadStatic]
+        private static int _countDown;
+
+        private static bool CountDown() => --_countDown == 0;
+
         [Test]
         public void LoopInDuplicatedSubtreeTest() {
             // The light exception rewriter compiles a catch handler twice, so a loop and its labels can occur in two places

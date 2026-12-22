@@ -53,9 +53,16 @@ namespace Microsoft.Scripting.Interpreter {
         private readonly int _loopStartInstructionIndex;
         private readonly int _loopEndInstructionIndex;
 
+        // the debug infos of the interpreter, and the instruction indexes of the sequence points in the loop, by file and lines
+        private readonly DebugInfo[] _debugInfos;
+        private Dictionary<Tuple<string?, int, int>, int>? _sequencePoints;
+        // the depth of the nested lambdas being visited, whose sequence points the loop doesn't record
+        private int _lambdaDepth;
+
         internal LoopCompiler(LoopExpression loop, HybridReferenceDictionary<LabelTarget, BranchLabel>? labelMapping, Dictionary<ParameterExpression, LocalVariable> locals,
-            Dictionary<ParameterExpression, LocalVariable>? closureVariables, int loopStartInstructionIndex, int loopEndInstructionIndex) {
+            Dictionary<ParameterExpression, LocalVariable>? closureVariables, DebugInfo[] debugInfos, int loopStartInstructionIndex, int loopEndInstructionIndex) {
             _loop = loop;
+            _debugInfos = debugInfos;
             _outerVariables = locals;
             _closureVariables = closureVariables;
             _frameDataVar = Expression.Parameter(typeof(object[]));
@@ -72,6 +79,10 @@ namespace Microsoft.Scripting.Interpreter {
             var loop = (LoopExpression)Visit(_loop);
             var body = new ReadOnlyCollectionBuilder<Expression>();
             var finallyClause = new ReadOnlyCollectionBuilder<Expression>();
+
+            // until the loop passes its first sequence point, the debug info is that of the loop, also when the loop has no sequence points
+            // and the field still holds one that an earlier loop of the frame passed
+            body.Add(RecordSequencePoint(_loopStartInstructionIndex));
 
             foreach (var variable in _loopVariables) {
                 if (!_outerVariables.TryGetValue(variable.Key, out LocalVariable? local)) {
@@ -122,6 +133,46 @@ namespace Microsoft.Scripting.Interpreter {
 
             return base.VisitExtension(node);
         }
+
+        #region Sequence points
+
+        protected override Expression VisitDebugInfo(DebugInfoExpression node) {
+            // The compiled loop doesn't update InterpretedFrame.InstructionIndex, so it records the sequence points it passes instead.
+            // A cleared sequence point (ClearDebugInfo) isn't recorded: the statement before it stays the current one. Nor is a sequence
+            // point of a nested lambda, which may run when the loop doesn't, or doesn't run anymore.
+            // A sequence point is recorded by its instruction index. A statement without instructions shares it with what follows the
+            // statement, so the debug info is that of the next statement, or a clearance, rather than that of the statement.
+            if (_lambdaDepth == 0 && !node.IsClear && TryGetSequencePoint(node, out int index)) {
+                return RecordSequencePoint(index);
+            }
+            return node;
+        }
+
+        private Expression RecordSequencePoint(int instructionIndex) {
+            return Expression.Block(
+                typeof(void),
+                Expression.Assign(Expression.Field(_frameVar, InterpretedFrame.LoopSequencePointIndexField), AstUtils.Constant(instructionIndex))
+            );
+        }
+
+        private bool TryGetSequencePoint(DebugInfoExpression node, out int instructionIndex) {
+            // The loop compiler reduces the extension nodes of the loop again, which can make new DebugInfoExpressions, so the sequence point
+            // is found by its file and lines among those that the interpreter recorded in the loop. Of several on the same lines, the first
+            // one in the loop is taken.
+            if (_sequencePoints is null) {
+                _sequencePoints = new Dictionary<Tuple<string?, int, int>, int>();
+                for (int i = _debugInfos.Length - 1; i >= 0; i--) { // backwards, so that the first one wins
+                    DebugInfo info = _debugInfos[i];
+                    if (info.Index >= _loopStartInstructionIndex && info.Index < _loopEndInstructionIndex && !info.IsClear) {
+                        _sequencePoints[Tuple.Create(info.FileName, info.StartLine, info.EndLine)] = info.Index;
+                    }
+                }
+            }
+
+            return _sequencePoints.TryGetValue(Tuple.Create<string?, int, int>(node.Document.FileName, node.StartLine, node.EndLine), out instructionIndex);
+        }
+
+        #endregion
 
         #region Gotos
 
@@ -192,9 +243,11 @@ namespace Microsoft.Scripting.Interpreter {
 
         protected override Expression VisitLambda<T>(Expression<T> node) {
             var prevLocals = EnterVariableScope(node.Parameters);
+            _lambdaDepth++;
             try {
                 return base.VisitLambda<T>(node);
             } finally {
+                _lambdaDepth--;
                 ExitVariableScope(prevLocals);
             }
         }
