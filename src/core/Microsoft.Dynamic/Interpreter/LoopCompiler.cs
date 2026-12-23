@@ -142,8 +142,14 @@ namespace Microsoft.Scripting.Interpreter {
             // point of a nested lambda, which may run when the loop doesn't, or doesn't run anymore.
             // A sequence point is recorded by its instruction index. A statement without instructions shares it with what follows the
             // statement, so the debug info is that of the next statement, or a clearance, rather than that of the statement.
-            if (_lambdaDepth == 0 && !node.IsClear && TryGetSequencePoint(node, out int index)) {
-                return RecordSequencePoint(index);
+            if (_lambdaDepth == 0 && !node.IsClear) {
+                if (TryGetSequencePoint(node, out int index)) {
+                    return RecordSequencePoint(index);
+                }
+
+                // Without the index, the loop keeps the sequence point before this one while it runs this one. Most likely, an extension node
+                // that the interpreter compiles itself (IInstructionProvider) doesn't record the sequence point that its reduction has.
+                Debug.Fail($"the sequence point at {node.Document.FileName}({node.StartLine}-{node.EndLine}) in a compiled loop should be among those that the interpreter recorded in the loop");
             }
             return node;
         }
