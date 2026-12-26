@@ -21,17 +21,17 @@ namespace Microsoft.Dynamic.Test {
     public class TestTuple {
         public void VerifyTuple(int size) {
             //Construct a tuple of the right type
-            MethodInfo mi = typeof(MutableTuple).GetMethod(nameof(MutableTuple.MakeTupleType), BindingFlags.Public | BindingFlags.Static);
+            MethodInfo? mi = typeof(MutableTuple).GetMethod(nameof(MutableTuple.MakeTupleType), BindingFlags.Public | BindingFlags.Static);
             Assert.NotNull(mi, "Could not find Tuple.MakeTupleType");
 
             Type[] args = new Type[size];
-            object[] values = new object[size];
+            object?[] values = new object[size];
             for (int i = 0; i < size; i++) {
                 args[i] = typeof(int);
                 values[i] = 0;
             }
 
-            Type tupleType = (Type)mi.Invoke(null, new object[] { args });
+            Type tupleType = (Type)mi!.Invoke(null, new object[] { args })!; // asserted above; MakeTupleType never returns null
             MutableTuple t = MutableTuple.MakeTuple(tupleType, values);
 
             /////////////////////
@@ -39,7 +39,7 @@ namespace Microsoft.Dynamic.Test {
 
             //Write
             for (int i = 0; i < size; i++) {
-                object o = t;
+                object? o = t;
                 foreach (PropertyInfo pi in MutableTuple.GetAccessPath(tupleType, i)) {
                     if (typeof(MutableTuple).IsAssignableFrom(pi.PropertyType))
                         o = pi.GetValue(o, null);
@@ -50,11 +50,11 @@ namespace Microsoft.Dynamic.Test {
 
             //Read
             for (int i = 0; i < size; i++) {
-                object o = t;
+                object? o = t;
                 foreach (PropertyInfo pi in MutableTuple.GetAccessPath(tupleType, i))
                     o = pi.GetValue(o, null);
-                Assert.AreEqual(typeof(int), o.GetType());
-                Assert.AreEqual((int)o, i * 5);
+                Assert.AreEqual(typeof(int), o?.GetType());
+                Assert.AreEqual((int?)o, i * 5);
             }
 
             //Negative cases for properties
@@ -68,8 +68,8 @@ namespace Microsoft.Dynamic.Test {
             values = MutableTuple.GetTupleValues(t);
             Assert.AreEqual(values.Length, size);
             for (int i = 0; i < size; i++) {
-                Assert.AreEqual(typeof(int), values[i].GetType());
-                Assert.AreEqual((int)(values[i]), i * 5);
+                Assert.AreEqual(typeof(int), values[i]?.GetType());
+                Assert.AreEqual((int?)values[i], i * 5);
             }
 
             /////////////////////

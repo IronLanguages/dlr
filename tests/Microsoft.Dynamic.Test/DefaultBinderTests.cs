@@ -72,19 +72,19 @@ public class DefaultBinderTests {
     [TestCase(ExpressionType.NotEqual, typeof(object), null, typeof(int?),   null,  false)]
     [TestCase(ExpressionType.Equal,    typeof(int?),   null, typeof(int?),   null,  true )]
     [TestCaseSource(nameof(StructWithNullCases))]
-    public void CompareWithNull(ExpressionType op, Type leftType, object left, Type rightType, object right, bool expected) {
+    public void CompareWithNull(ExpressionType op, Type leftType, object? left, Type rightType, object? right, bool expected) {
         Assert.That(Compare(op, leftType, left, rightType, right), Is.EqualTo(expected));
     }
 
     // structs whose own ==/!= operators do not accept null, so the comparison falls to the null rule
     private static readonly object[] StructWithNullCases = {
-        new object[] { ExpressionType.Equal,    typeof(DateTime), new DateTime(2026, 11, 30), typeof(object),   null,                       false },
-        new object[] { ExpressionType.NotEqual, typeof(DateTime), new DateTime(2026, 11, 30), typeof(object),   null,                       true  },
-        new object[] { ExpressionType.Equal,    typeof(object),   new DateTime(2026, 11, 30), typeof(object),   null,                       false },
-        new object[] { ExpressionType.NotEqual, typeof(object),   new DateTime(2026, 11, 30), typeof(object),   null,                       true  },
-        new object[] { ExpressionType.Equal,    typeof(decimal),  1m,                         typeof(object),   null,                       false },
-        new object[] { ExpressionType.Equal,    typeof(object),   null,                       typeof(DateTime), new DateTime(2026, 11, 30), false },
-        new object[] { ExpressionType.NotEqual, typeof(object),   null,                       typeof(DateTime), new DateTime(2026, 11, 30), true  },
+        new object?[] { ExpressionType.Equal,    typeof(DateTime), new DateTime(2026, 11, 30), typeof(object),   null,                       false },
+        new object?[] { ExpressionType.NotEqual, typeof(DateTime), new DateTime(2026, 11, 30), typeof(object),   null,                       true  },
+        new object?[] { ExpressionType.Equal,    typeof(object),   new DateTime(2026, 11, 30), typeof(object),   null,                       false },
+        new object?[] { ExpressionType.NotEqual, typeof(object),   new DateTime(2026, 11, 30), typeof(object),   null,                       true  },
+        new object?[] { ExpressionType.Equal,    typeof(decimal),  1m,                         typeof(object),   null,                       false },
+        new object?[] { ExpressionType.Equal,    typeof(object),   null,                       typeof(DateTime), new DateTime(2026, 11, 30), false },
+        new object?[] { ExpressionType.NotEqual, typeof(object),   null,                       typeof(DateTime), new DateTime(2026, 11, 30), true  },
     };
 
     [Test]
@@ -96,10 +96,10 @@ public class DefaultBinderTests {
         var result = new DefaultBinder().DoOperation(
             ExpressionType.Equal,
             new DynamicMetaObject(x, BindingRestrictions.Empty, date),
-            new DynamicMetaObject(y, BindingRestrictions.Empty, null)
+            new DynamicMetaObject(y, BindingRestrictions.Empty, null!) // null is a valid value despite the annotation
         );
-        var test = Expression.Lambda<Func<object, object, bool>>(result.Restrictions.ToExpression(), x, y).Compile();
-        var body = Expression.Lambda<Func<object, object, object>>(AstUtils.Convert(result.Expression, typeof(object)), x, y).Compile();
+        var test = Expression.Lambda<Func<object?, object?, bool>>(result.Restrictions.ToExpression(), x, y).Compile();
+        var body = Expression.Lambda<Func<object?, object?, object>>(AstUtils.Convert(result.Expression, typeof(object)), x, y).Compile();
 
         // DateTime's own == was tried and failed for a null right operand, so the rule depends on both facts
         Assert.That(test(date, null), Is.True);
@@ -115,11 +115,11 @@ public class DefaultBinderTests {
 
         var result = new DefaultBinder().DoOperation(
             ExpressionType.Equal,
-            new DynamicMetaObject(x, BindingRestrictions.Empty, null),
+            new DynamicMetaObject(x, BindingRestrictions.Empty, null!), // null is a valid value despite the annotation
             new DynamicMetaObject(y, BindingRestrictions.Empty, "abc")
         );
-        var test = Expression.Lambda<Func<object, object, bool>>(result.Restrictions.ToExpression(), x, y).Compile();
-        var body = Expression.Lambda<Func<object, object, object>>(AstUtils.Convert(result.Expression, typeof(object)), x, y).Compile();
+        var test = Expression.Lambda<Func<object?, object?, bool>>(result.Restrictions.ToExpression(), x, y).Compile();
+        var body = Expression.Lambda<Func<object?, object?, object>>(AstUtils.Convert(result.Expression, typeof(object)), x, y).Compile();
 
         // the rule applies only while the left operand is null, and then depends on the right operand
         Assert.That(test("abc", "def"), Is.False);
@@ -128,13 +128,13 @@ public class DefaultBinderTests {
     }
 
     private static readonly object[] OrderingWithNullCases = {
-        new object[] { typeof(object), null, typeof(object), new object() },
-        new object[] { typeof(object), new object(), typeof(object), null },
-        new object[] { typeof(int?), 5, typeof(object), null },
+        new object?[] { typeof(object), null, typeof(object), new object() },
+        new object?[] { typeof(object), new object(), typeof(object), null },
+        new object?[] { typeof(int?), 5, typeof(object), null },
     };
 
     [TestCaseSource(nameof(OrderingWithNullCases))]
-    public void OrderingComparisonWithNullIsAnError(Type leftType, object left, Type rightType, object right) {
+    public void OrderingComparisonWithNullIsAnError(Type leftType, object? left, Type rightType, object? right) {
         Assert.That(
             () => Compare(ExpressionType.LessThan, leftType, left, rightType, right),
             Throws.TypeOf<TargetInvocationException>().With.InnerException.TypeOf<ArgumentTypeException>()
@@ -155,14 +155,14 @@ public class DefaultBinderTests {
         return Expression.Lambda<Func<object>>(AstUtils.Convert(result.Expression, typeof(object))).Compile()();
     }
 
-    private static object Compare(ExpressionType op, Type leftType, object left, Type rightType, object right) {
+    private static object? Compare(ExpressionType op, Type leftType, object? left, Type rightType, object? right) {
         var x = Expression.Parameter(leftType, "x");
         var y = Expression.Parameter(rightType, "y");
 
         var result = new DefaultBinder().DoOperation(
             op,
-            new DynamicMetaObject(x, BindingRestrictions.Empty, left),
-            new DynamicMetaObject(y, BindingRestrictions.Empty, right)
+            new DynamicMetaObject(x, BindingRestrictions.Empty, left!), // null is a valid value despite the annotation
+            new DynamicMetaObject(y, BindingRestrictions.Empty, right!) // null is a valid value despite the annotation
         );
 
         Assert.That(Expression.Lambda(result.Restrictions.ToExpression(), x, y).Compile().DynamicInvoke(left, right), Is.True);

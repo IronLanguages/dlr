@@ -25,9 +25,10 @@ public class MemberTrackerTests {
         var tracker = new RecordingTracker();
         var bound = new BoundMemberTracker(tracker, instance);
 
+        // the recording tracker uses neither the resolver factory nor the binder
         var result = useErrorSuggestion
-            ? bound.SetValue(null, null, typeof(object), value, error)
-            : bound.SetValue(null, null, typeof(object), value);
+            ? bound.SetValue(null!, null!, typeof(object), value, error)
+            : bound.SetValue(null!, null!, typeof(object), value);
 
         Assert.That(result, Is.SameAs(value));
         Assert.That(tracker.ErrorSuggestion, Is.SameAs(useErrorSuggestion ? error : null));
@@ -36,7 +37,7 @@ public class MemberTrackerTests {
     [Test]
     public void ReturnMemberTrackerBindsToRuntimeInstance() {
         var target = new Target(40);
-        var method = MemberTracker.FromMemberInfo(typeof(Target).GetMethod(nameof(Target.Add)));
+        var method = MemberTracker.FromMemberInfo(typeof(Target).GetMethod(nameof(Target.Add))!);
         var instance = new DynamicMetaObject(Expression.Constant(target), BindingRestrictions.Empty, target);
 
         var result = new DefaultBinder().ReturnMemberTracker(typeof(Target), new BoundMemberTracker(method, instance));
@@ -54,8 +55,8 @@ public class MemberTrackerTests {
     [TestCase(false)]
     [TestCase(true)]
     public void CallInvokesBoundMethodOnRuntimeInstance(bool useObsoleteTracker) {
-        var add = MemberTracker.FromMemberInfo(typeof(Target).GetMethod(nameof(Target.Add)));
-        var subtract = MemberTracker.FromMemberInfo(typeof(Target).GetMethod(nameof(Target.Subtract)));
+        var add = MemberTracker.FromMemberInfo(typeof(Target).GetMethod(nameof(Target.Add))!);
+        var subtract = MemberTracker.FromMemberInfo(typeof(Target).GetMethod(nameof(Target.Subtract))!);
         var bound = BindToRuntimeInstance(add, new Target(40), useObsoleteTracker);
         var self = Expression.Parameter(typeof(object), "self");
 
@@ -81,8 +82,8 @@ public class MemberTrackerTests {
     [TestCase(false)]
     [TestCase(true)]
     public void SetEventValidatesRuntimeBoundEvent(bool useObsoleteTracker) {
-        var changed = (EventTracker)MemberTracker.FromMemberInfo(typeof(Target).GetEvent(nameof(Target.Changed)));
-        var renamed = (EventTracker)MemberTracker.FromMemberInfo(typeof(Target).GetEvent(nameof(Target.Renamed)));
+        var changed = (EventTracker)MemberTracker.FromMemberInfo(typeof(Target).GetEvent(nameof(Target.Changed))!);
+        var renamed = (EventTracker)MemberTracker.FromMemberInfo(typeof(Target).GetEvent(nameof(Target.Renamed))!);
         var bound = BindToRuntimeInstance(changed, new Target(0), useObsoleteTracker);
 
         Assert.That(() => BinderOps.SetEvent(changed, bound), Throws.Nothing);
@@ -116,13 +117,13 @@ public class MemberTrackerTests {
     private sealed class RecordingTracker : CustomTracker {
         public override Type DeclaringType => typeof(object);
         public override string Name => "Value";
-        public DynamicMetaObject ErrorSuggestion { get; private set; }
+        public DynamicMetaObject? ErrorSuggestion { get; private set; }
 
         public override DynamicMetaObject SetValue(OverloadResolverFactory resolverFactory, ActionBinder binder, Type instanceType, DynamicMetaObject value) {
             return value;
         }
 
-        public override DynamicMetaObject SetValue(OverloadResolverFactory resolverFactory, ActionBinder binder, Type instanceType, DynamicMetaObject value, DynamicMetaObject errorSuggestion) {
+        public override DynamicMetaObject SetValue(OverloadResolverFactory resolverFactory, ActionBinder binder, Type instanceType, DynamicMetaObject value, DynamicMetaObject? errorSuggestion) {
             ErrorSuggestion = errorSuggestion;
             return value;
         }

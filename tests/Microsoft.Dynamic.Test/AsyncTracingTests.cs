@@ -57,8 +57,8 @@ namespace Microsoft.Dynamic.Test {
             /// </summary>
             public void JumpOnce(TraceEventKind kind, int from, int to) => _jump = (kind, from, to);
 
-            public void OnTraceEvent(TraceEventKind kind, string name, string sourceFileName, SourceSpan sourceSpan,
-                                     Func<IDictionary<object, object>> scopeCallback, object payload, object customPayload) {
+            public void OnTraceEvent(TraceEventKind kind, string? name, string? sourceFileName, SourceSpan sourceSpan,
+                                     Func<IDictionary<object, object?>>? scopeCallback, object? payload, object? customPayload) {
                 int line = sourceSpan.Start.Line;
                 Add(kind switch {
                     TraceEventKind.FrameEnter => $"call {line}",
@@ -98,7 +98,7 @@ namespace Microsoft.Dynamic.Test {
         private static Expression Value(object value) => Expression.Constant(value, typeof(object));
 
         // Completed by the test once the body is suspended at its await; the body then continues on another thread.
-        private static TaskCompletionSource<object> Awaited() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private static TaskCompletionSource<object?> Awaited() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         private T Compile<T>(Expression<T> lambda) => interpret ? lambda.LightCompile() : lambda.Compile();
 
@@ -117,7 +117,7 @@ namespace Microsoft.Dynamic.Test {
             // The frame is left when the body suspends, and entered again at the line it resumes at, on another thread.
             var tracer = new Tracer();
             var log = new List<int>();
-            TaskCompletionSource<object> awaited = Awaited();
+            TaskCompletionSource<object?> awaited = Awaited();
             Task<object> task = Run(tracer, Entry(), Log(log, 2), At(3, Await(awaited.Task)), Log(log, 4), Value("result"));
             awaited.SetResult(null);
 
@@ -207,7 +207,7 @@ namespace Microsoft.Dynamic.Test {
             var tracer = new Tracer();
             var log = new List<int>();
             tracer.JumpOnce(kind, from, 7);
-            TaskCompletionSource<object> awaited = Awaited();
+            TaskCompletionSource<object?> awaited = Awaited();
 
             Task<object> task = Run(tracer,
                 Entry(),
