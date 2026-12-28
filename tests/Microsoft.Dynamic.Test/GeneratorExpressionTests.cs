@@ -23,7 +23,7 @@ namespace Microsoft.Dynamic.Test {
         ///   Replaces one node of a tree with another.
         /// </summary>
         private sealed class Replacer(Expression from, Expression to) : ExpressionVisitor {
-            public override Expression Visit(Expression node) => node == from ? to : base.Visit(node);
+            public override Expression? Visit(Expression? node) => node == from ? to : base.Visit(node);
         }
 
         /// <summary>
@@ -35,8 +35,8 @@ namespace Microsoft.Dynamic.Test {
         ///   without, after it, so <see cref="Second"/> does.
         /// </remarks>
         private sealed class AssignmentAcrossYield {
-            public StrongBox<object> First { get; } = new();
-            public StrongBox<object> Second { get; } = new();
+            public StrongBox<object?> First { get; } = new();
+            public StrongBox<object?> Second { get; } = new();
             public LabelTarget Label { get; } = Expression.Label(typeof(object), "yield");
             public ConstantExpression Value { get; } = Expression.Constant("original", typeof(object));
             public Expression Body { get; }
@@ -77,7 +77,7 @@ namespace Microsoft.Dynamic.Test {
             var test = new AssignmentAcrossYield();
             var generator = AstUtils.Generator("generator", test.Label, test.Body, typeof(IEnumerator<object>), rewriteAssignments);
 
-            var visited = (GeneratorExpression)new Replacer(test.Value, Expression.Constant("visited", typeof(object))).Visit(generator);
+            var visited = (GeneratorExpression)new Replacer(test.Value, Expression.Constant("visited", typeof(object))).Visit(generator)!; // null only for a null node
 
             Assert.That(visited, Is.Not.SameAs(generator));
             Assert.That(visited.RewriteAssignments, Is.EqualTo(rewriteAssignments));

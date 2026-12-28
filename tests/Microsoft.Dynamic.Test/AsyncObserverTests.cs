@@ -26,7 +26,7 @@ namespace Microsoft.Dynamic.Test {
             private readonly List<string> _log = [];
             private readonly List<AsyncBodyEvent> _events = [];
 
-            public Exception Error { get; private set; }
+            public Exception? Error { get; private set; }
 
             public List<string> Log { get { lock (_log) return [.. _log]; } }
 
@@ -34,7 +34,7 @@ namespace Microsoft.Dynamic.Test {
 
             public List<int> Threads { get; } = [];
 
-            public Action<AsyncBodyEvent> OnEvent { get; set; }
+            public Action<AsyncBodyEvent>? OnEvent { get; set; }
 
             public void OnNext(AsyncBodyEvent value) {
                 lock (_log) {
@@ -59,11 +59,11 @@ namespace Microsoft.Dynamic.Test {
 
         /// <summary>Runs posted callbacks only when the test asks for them.</summary>
         private sealed class QueueContext : SynchronizationContext {
-            private readonly BlockingCollection<(SendOrPostCallback, object)> _queue = [];
+            private readonly BlockingCollection<(SendOrPostCallback, object?)> _queue = [];
 
             public int Count => _queue.Count;
 
-            public override void Post(SendOrPostCallback d, object state) => _queue.Add((d, state));
+            public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
 
             public void RunOne() {
                 Assert.That(_queue.TryTake(out var item, s_timeout), "nothing was posted");
@@ -71,7 +71,7 @@ namespace Microsoft.Dynamic.Test {
             }
 
             public T Run<T>(Func<T> action) {
-                SynchronizationContext saved = Current;
+                SynchronizationContext? saved = Current;
                 SetSynchronizationContext(this);
                 try {
                     return action();
@@ -87,7 +87,7 @@ namespace Microsoft.Dynamic.Test {
 
         private static Expression Call(Action action) => Expression.Invoke(Expression.Constant(action));
 
-        private static Expression Value(object value) => Expression.Constant(value, typeof(object));
+        private static Expression Value(object? value) => Expression.Constant(value, typeof(object));
 
         private static Expression CatchInvalidOperation(Expression body, Expression handler)
             => Expression.TryCatch(body, Expression.Catch(typeof(InvalidOperationException), handler));
@@ -100,12 +100,12 @@ namespace Microsoft.Dynamic.Test {
                 Expression.Block(typeof(void), AwaitNull()),
                 Expression.Catch(typeof(NullReferenceException), Call(() => log.Add("caught"))));
 
-        private static Func<Task<object>> Compile(Expression body, Expression observer, AsyncInterruptSource source = null) {
+        private static Func<Task<object>> Compile(Expression body, Expression observer, AsyncInterruptSource? source = null) {
             AsyncExpression node = AstUtils.Async("test", body, Expression.Constant(source, typeof(AsyncInterruptSource))).WithObserver(observer);
             return Expression.Lambda<Func<Task<object>>>(node).Compile();
         }
 
-        private static Task<object> Run(Expression body, Recorder observer, AsyncInterruptSource source = null)
+        private static Task<object> Run(Expression body, Recorder observer, AsyncInterruptSource? source = null)
             => Compile(body, Expression.Constant(observer), source)();
 
         private static void WaitFor(Task task) {
@@ -115,7 +115,7 @@ namespace Microsoft.Dynamic.Test {
         private static Task Pending() => new TaskCompletionSource<object>().Task;
 
         // Completed by the test once the body is suspended at its await; the body then continues on another thread.
-        private static TaskCompletionSource<object> Awaited() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private static TaskCompletionSource<object?> Awaited() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         [Test]
         public void WithObserverTwiceThrows() {
@@ -128,7 +128,7 @@ namespace Microsoft.Dynamic.Test {
         public void WithObserverRequiresObserverType() {
             AsyncExpression node = AstUtils.Async("test", Value(1));
             Assert.Throws<ArgumentException>(() => node.WithObserver(Value(new Recorder())));
-            Assert.Throws<ArgumentNullException>(() => node.WithObserver(null));
+            Assert.Throws<ArgumentNullException>(() => node.WithObserver(null!)); // deliberately passing null
         }
 
         [Test]
@@ -143,7 +143,7 @@ namespace Microsoft.Dynamic.Test {
         [Test]
         public void PendingAwait() {
             var observer = new Recorder();
-            TaskCompletionSource<object> awaited = Awaited();
+            TaskCompletionSource<object?> awaited = Awaited();
             int bodyThread = 0;
             Task<object> task = Run(
                 Expression.Block(
@@ -178,7 +178,7 @@ namespace Microsoft.Dynamic.Test {
         public void BodyRaises() {
             var observer = new Recorder();
             var error = new ArgumentException();
-            TaskCompletionSource<object> awaited = Awaited();
+            TaskCompletionSource<object?> awaited = Awaited();
             Task<object> task = Run(
                 Expression.Block(
                     Await(awaited.Task),
@@ -294,10 +294,10 @@ namespace Microsoft.Dynamic.Test {
 
             Assert.That(task.Result, Is.EqualTo("caught"));
             Assert.That(observer.Log, Is.EqualTo(["Started", "Awaiting", "Resumed", "Returning", "OnCompleted"]));
-            object payload = observer.Events[2].Payload;
+            object? payload = observer.Events[2].Payload;
             if (outcome == AwaitedOutcome.Cancelled) {
                 Assert.That(payload, Is.InstanceOf<OperationCanceledException>());
-                Assert.That(((OperationCanceledException)payload).CancellationToken, Is.EqualTo(ownToken));
+                Assert.That(((OperationCanceledException)payload!).CancellationToken, Is.EqualTo(ownToken)); // asserted above
             } else {
                 Assert.That(payload, Is.SameAs(fault));
             }
@@ -341,7 +341,7 @@ namespace Microsoft.Dynamic.Test {
         }
 
 #if NET
-        private static IAsyncEnumerator<object> Enumerate(Func<LabelTarget, Expression> body, Recorder observer, AsyncInterruptSource source = null) {
+        private static IAsyncEnumerator<object> Enumerate(Func<LabelTarget, Expression> body, Recorder observer, AsyncInterruptSource? source = null) {
             LabelTarget yieldLabel = Expression.Label(typeof(object), "yield");
             AsyncEnumerableExpression node = AstUtils
                 .AsyncEnumerable("test", body(yieldLabel), yieldLabel, Expression.Constant(source, typeof(AsyncInterruptSource)))
@@ -366,7 +366,7 @@ namespace Microsoft.Dynamic.Test {
         [Test]
         public void AsyncEnumerableYieldsAndAwaits() {
             var observer = new Recorder();
-            TaskCompletionSource<object> awaited = Awaited();
+            TaskCompletionSource<object?> awaited = Awaited();
             IAsyncEnumerator<object> enumerator = Enumerate(
                 label => Expression.Block(
                     AstUtils.YieldReturn(label, Value("first")),

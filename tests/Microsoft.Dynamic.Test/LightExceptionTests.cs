@@ -29,7 +29,7 @@ namespace Microsoft.Dynamic.Test {
             new Func<LightExceptionTests, IEnumerable<Expression>>(ReturnBuilder), 
         };
         private static ParameterExpression _input = Expression.Parameter(typeof(List<string>), "log");
-        private static MethodInfo _addLog = typeof(List<string>).GetMethod(nameof(List<string>.Add));
+        private static MethodInfo _addLog = typeof(List<string>).GetMethod(nameof(List<string>.Add))!;
         private static LabelTarget _ret = Expression.Label(typeof(object), "return");
         private static Expression[] _catchExtras = new[] { (Expression)Expression.Default(typeof(void)), Expression.Rethrow() };
 
@@ -65,21 +65,21 @@ namespace Microsoft.Dynamic.Test {
                     // run each test in normal and lightweight exception modes, make sure they have the same result
                     try {
 
-                        object res = lambda.Compile()(record);
+                        object? res = lambda.Compile()(record);
                         if (res != null) {
-                            record.Add(res.ToString());
+                            record.Add(res.ToString() ?? "");
                         }
                     } catch (Exception e) {
                         record.Add(String.Format("EXCEPTION {0}", e.GetType()));
                     }
 
                     try {
-                        object res = ((Expression<Func<List<string>, object>>)LightExceptions.Rewrite(lambda)).Compile()(rewriteRecord);
-                        Exception e = LightExceptions.GetLightException(res);
+                        object? res = ((Expression<Func<List<string>, object?>>)LightExceptions.Rewrite(lambda)).Compile()(rewriteRecord);
+                        Exception? e = LightExceptions.GetLightException(res);
                         if (e != null) {
                             rewriteRecord.Add(String.Format("EXCEPTION {0}", e.GetType()));
                         } else if (res != null) {
-                            rewriteRecord.Add(res.ToString());
+                            rewriteRecord.Add(res.ToString() ?? "");
                         }
                     } catch (Exception e) {
                         rewriteRecord.Add(String.Format("EXCEPTION {0}", e.GetType()));
@@ -105,7 +105,7 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
-        private static void PrintLambda(Expression<Func<List<string>, object>> lambda, List<string> record, List<string> rewriteRecord) {
+        private static void PrintLambda(Expression<Func<List<string>, object?>> lambda, List<string> record, List<string> rewriteRecord) {
             for (int i = 0; i < Math.Min(record.Count, rewriteRecord.Count); i++) {
                 TestContext.Out.WriteLine(record[i]);
                 TestContext.Out.WriteLine(rewriteRecord[i]);
@@ -115,13 +115,13 @@ namespace Microsoft.Dynamic.Test {
 
         private int _depth = 0;
 
-        private IEnumerable<Expression<Func<List<string>, object>>> MakeLambda() {
+        private IEnumerable<Expression<Func<List<string>, object?>>> MakeLambda() {
             foreach (var expr in GetStatements()) {
                 var res = expr;
                 if (res.Type != typeof(object)) {
                     res = Expression.Block(expr, Expression.Default(typeof(object)));
                 }
-                yield return Expression.Lambda<Func<List<string>, object>>(
+                yield return Expression.Lambda<Func<List<string>, object?>>(
                     Expression.Label(_ret, res),
                     _input
                 );
@@ -217,18 +217,18 @@ namespace Microsoft.Dynamic.Test {
         }
 
         private static IEnumerable<Expression> CallBuilder(LightExceptionTests self) {
-            yield return AddLogging(LightExceptions.CheckAndThrow(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightExceptionTests.SomeCall)))), "call");
-            yield return AddLogging(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightExceptionTests.ThrowingCall))), "call throw");
-            yield return AddLogging(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightExceptionTests.ThrowingCallInvalidOp))), "call throw invalidop");
-            yield return AddLogging(LightExceptions.CheckAndThrow(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightExceptionTests.LightThrowingCall)))), "call throw");
-            yield return AddLogging(LightExceptions.CheckAndThrow(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightExceptionTests.LightThrowingCallInvalidOp)))), "call throw invalidop");
+            yield return AddLogging(LightExceptions.CheckAndThrow(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightExceptionTests.SomeCall))!)), "call");
+            yield return AddLogging(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightExceptionTests.ThrowingCall))!), "call throw");
+            yield return AddLogging(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightExceptionTests.ThrowingCallInvalidOp))!), "call throw invalidop");
+            yield return AddLogging(LightExceptions.CheckAndThrow(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightExceptionTests.LightThrowingCall))!)), "call throw");
+            yield return AddLogging(LightExceptions.CheckAndThrow(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightExceptionTests.LightThrowingCallInvalidOp))!)), "call throw invalidop");
             yield return AddLogging(DynamicExpression.Dynamic(new LightExBinder("test", false), typeof(object), Expression.Constant(42)), "dynamic throw");
             yield return AddLogging(
                 DynamicExpression.Dynamic(new LightExBinder("test", false), typeof(object),
                 DynamicExpression.Dynamic(new LightExBinder("foo", false), typeof(object), Expression.Constant(42))), "dynamic nothrow");
         }
 
-        public static object SomeCall() {
+        public static object? SomeCall() {
             return null;
         }
 
@@ -267,7 +267,7 @@ namespace Microsoft.Dynamic.Test {
                 _supportsLightEx = supportsLightEx;
             }
 
-            public override DynamicMetaObject FallbackGetMember(DynamicMetaObject target, DynamicMetaObject errorSuggestion) {
+            public override DynamicMetaObject FallbackGetMember(DynamicMetaObject target, DynamicMetaObject? errorSuggestion) {
                 var ex = Expression.New(typeof(MissingMemberException));
                 Expression body;
                 if (Name == "foo") {
@@ -280,7 +280,7 @@ namespace Microsoft.Dynamic.Test {
 
                 return new DynamicMetaObject(
                     body,
-                    BindingRestrictions.GetTypeRestriction(target.Expression, target.Value.GetType())
+                    BindingRestrictions.GetTypeRestriction(target.Expression, target.Value!.GetType()) // the operands are 42 and a dynamic operation which throws
                 );
             }
 
@@ -306,14 +306,14 @@ namespace Microsoft.Dynamic.Test {
         private static Expression CatchLightThrow() {
             return LightExceptions.RewriteExternal(
                 Expression.TryCatch(
-                    LightExceptions.CheckAndThrow(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightThrowingCall)))),
+                    LightExceptions.CheckAndThrow(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightThrowingCall))!)),
                     Expression.Catch(typeof(Exception), Expression.Constant("caught", typeof(object)))
                 )
             );
         }
 
         private static Expression LightThrowInvalidOp() {
-            return LightExceptions.CheckAndThrow(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightThrowingCallInvalidOp))));
+            return LightExceptions.CheckAndThrow(Expression.Call(typeof(LightExceptionTests).GetMethod(nameof(LightThrowingCallInvalidOp))!));
         }
 
         // Rewrites a lambda returning the value of a node whose body is an inner method, and compiles it both ways.

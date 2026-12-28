@@ -16,7 +16,7 @@ namespace Microsoft.Dynamic.Test {
     [TestFixture]
     public class WeakDictionaryTest {
         private sealed class AllEqual {
-            public override bool Equals(object obj) => obj is AllEqual;
+            public override bool Equals(object? obj) => obj is AllEqual;
             public override int GetHashCode() => 0;
         }
 

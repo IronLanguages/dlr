@@ -13,7 +13,7 @@ namespace Microsoft.Dynamic.Test {
     [TestFixture]
     public class InterpreterTest {
         private static void AssertSameOutcome<T>(Expression<Func<T, T>> lambda, T argument) {
-            static object Run(Func<T, T> func, T argument) {
+            static object? Run(Func<T, T> func, T argument) {
                 try {
                     return func(argument);
                 } catch (ArithmeticException e) {
@@ -209,7 +209,7 @@ namespace Microsoft.Dynamic.Test {
                     Expression.AddAssign(y, Expression.Constant(5m)),
                     Expression.PreIncrementAssign(y),
                     Expression.Call(
-                        typeof(string).GetMethod(nameof(string.Concat), new[] { typeof(object), typeof(object) }),
+                        typeof(string).GetMethod(nameof(string.Concat), new[] { typeof(object), typeof(object) })!,
                         Expression.Convert(x, typeof(object)), Expression.Convert(y, typeof(object)))
                 ), x);
 
@@ -258,7 +258,7 @@ namespace Microsoft.Dynamic.Test {
         public void TryFaultTest(bool fail) {
             var log = Expression.Parameter(typeof(List<string>), "log");
             Expression Log(string message) =>
-                Expression.Call(log, typeof(List<string>).GetMethod(nameof(List<string>.Add)), Expression.Constant(message));
+                Expression.Call(log, typeof(List<string>).GetMethod(nameof(List<string>.Add))!, Expression.Constant(message));
 
             var body = Expression.Block(
                 Log("body"),
@@ -317,15 +317,15 @@ namespace Microsoft.Dynamic.Test {
             // Equal gets converted to an EqualReference instruction which does two pops and a push.
             // If pop doesn't clear the stack one of the two TestGc objects should remain alive.
             var lambda = Expression.Lambda(Expression.Block(
-                Expression.Equal(Expression.New(typeof(TestGc).GetConstructor(Array.Empty<Type>())), Expression.New(typeof(TestGc).GetConstructor(Array.Empty<Type>()))),
-                Expression.Call(typeof(TestGc).GetMethod(nameof(TestGc.CheckCount)))
+                Expression.Equal(Expression.New(typeof(TestGc).GetConstructor(Array.Empty<Type>())!), Expression.New(typeof(TestGc).GetConstructor(Array.Empty<Type>())!)),
+                Expression.Call(typeof(TestGc).GetMethod(nameof(TestGc.CheckCount))!)
             ));
 
             Scripting.Generation.CompilerHelpers.LightCompile(lambda).DynamicInvoke();
         }
 
-        private static void AssertSameAsCompiled(LambdaExpression lambda, params object[] args) {
-            object expected = lambda.Compile().DynamicInvoke(args);
+        private static void AssertSameAsCompiled(LambdaExpression lambda, params object?[] args) {
+            object? expected = lambda.Compile().DynamicInvoke(args);
 
             Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda).DynamicInvoke(args), Is.EqualTo(expected), $"{lambda} with ({string.Join(", ", args)})");
         }
@@ -334,16 +334,16 @@ namespace Microsoft.Dynamic.Test {
         public void LiftedUserDefinedOperatorTest() {
             var x = Expression.Parameter(typeof(decimal?), "x");
             var y = Expression.Parameter(typeof(decimal?), "y");
-            object[] values = { null, 1m, 2m };
+            object?[] values = { null, 1m, 2m };
 
-            foreach (object a in values) {
+            foreach (object? a in values) {
                 foreach (Func<Expression, Expression> unary in new Func<Expression, Expression>[] {
                     Expression.Negate, Expression.UnaryPlus, Expression.Increment, Expression.Decrement
                 }) {
                     AssertSameAsCompiled(Expression.Lambda(unary(x), x), a);
                 }
 
-                foreach (object b in values) {
+                foreach (object? b in values) {
                     foreach (ExpressionType type in new[] {
                         ExpressionType.Add, ExpressionType.Subtract, ExpressionType.Multiply, ExpressionType.Divide, ExpressionType.Modulo,
                         ExpressionType.Equal, ExpressionType.NotEqual, ExpressionType.LessThan, ExpressionType.LessThanOrEqual,
@@ -409,11 +409,11 @@ namespace Microsoft.Dynamic.Test {
         [TestCase(42L)]
         [TestCase(DayOfWeek.Monday)]
         [TestCase(null)]
-        public void NullableTypeTestTest(object value) {
+        public void NullableTypeTestTest(object? value) {
             var obj = Expression.Parameter(typeof(object), "obj");
             foreach (Type type in new[] { typeof(int?), typeof(long?), typeof(DayOfWeek?) }) {
                 foreach (Expression test in new Expression[] { Expression.TypeIs(obj, type), Expression.TypeEqual(obj, type) }) {
-                    var lambda = Expression.Lambda<Func<object, bool>>(test, obj);
+                    var lambda = Expression.Lambda<Func<object?, bool>>(test, obj);
 
                     Assert.That(Scripting.Generation.CompilerHelpers.LightCompile(lambda)(value), Is.EqualTo(lambda.Compile()(value)), test.ToString());
                 }
@@ -449,7 +449,7 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
-        private static SwitchExpression MakeSwitch(Expression value, params object[] testValues) =>
+        private static SwitchExpression MakeSwitch(Expression value, params object?[] testValues) =>
             Expression.Switch(value, Expression.Constant("default"), testValues.Select(
                 (test, i) => Expression.SwitchCase(Expression.Constant("case " + i), Expression.Constant(test, value.Type))
             ).ToArray());
@@ -481,7 +481,7 @@ namespace Microsoft.Dynamic.Test {
             var x = Expression.Parameter(typeof(int), "x");
             var log = Expression.Parameter(typeof(List<int>), "log");
             Expression Logged(int value) => Expression.Block(
-                Expression.Call(log, typeof(List<int>).GetMethod(nameof(List<int>.Add)), Expression.Constant(value)),
+                Expression.Call(log, typeof(List<int>).GetMethod(nameof(List<int>.Add))!, Expression.Constant(value)),
                 Expression.Constant(value));
             var lambda = Expression.Lambda<Action<int, List<int>>>(
                 Expression.Switch(typeof(void), x, null, null,
@@ -545,10 +545,10 @@ namespace Microsoft.Dynamic.Test {
         }
 
         [ThreadStatic]
-        private static List<int?> _recordedLines;
+        private static List<int?>? _recordedLines;
 
         private static void RecordCurrentLine() {
-            _recordedLines.Add(Scripting.Interpreter.InterpretedFrame.CurrentFrame.Value?.GetCurrentDebugInfo()?.StartLine);
+            _recordedLines!.Add(Scripting.Interpreter.InterpretedFrame.CurrentFrame.Value?.GetCurrentDebugInfo()?.StartLine); // set by AssertRecordedLines
         }
 
         private static Expression CallRecordCurrentLine()
@@ -791,12 +791,12 @@ namespace Microsoft.Dynamic.Test {
         public void ConvertTest() {
             Type[] types = { typeof(int), typeof(long), typeof(byte), typeof(double), typeof(bool), typeof(int?), typeof(long?), typeof(bool?), typeof(DayOfWeek), typeof(DayOfWeek?),
                              typeof(TestEnum), typeof(object), typeof(string), typeof(IComparable), typeof(IDisposable), typeof(ValueType), typeof(Enum) };
-            object[] samples = { null, 0, 1, -1, 300, int.MaxValue, 1L, long.MinValue, (byte)200, 2.5, true, false, DayOfWeek.Friday, TestEnum.B, "s", new object() };
+            object?[] samples = { null, 0, 1, -1, 300, int.MaxValue, 1L, long.MinValue, (byte)200, 2.5, true, false, DayOfWeek.Friday, TestEnum.B, "s", new object() };
 
             foreach (Type from in types) {
                 foreach (Type to in types) {
                     var x = Expression.Parameter(from, "x");
-                    object[][] argSets = samples
+                    object?[][] argSets = samples
                         .Where(v => v is null
                             ? !from.IsValueType || Nullable.GetUnderlyingType(from) is not null
                             : (Nullable.GetUnderlyingType(from) ?? from).IsInstanceOfType(v))
@@ -906,11 +906,11 @@ namespace Microsoft.Dynamic.Test {
                 Expression.Call(receiver, nameof(Receiver.Virtual), null),
                 Expression.Call(receiver, nameof(Receiver.Overridden), null),
                 Expression.Call(receiver, nameof(Receiver.Implemented), null),
-                Expression.Call(receiver, typeof(ReceiverBase).GetMethod(nameof(ReceiverBase.Overridden))),
-                Expression.Call(receiver, typeof(IReceiver).GetMethod(nameof(IReceiver.Implemented))),
+                Expression.Call(receiver, typeof(ReceiverBase).GetMethod(nameof(ReceiverBase.Overridden))!),
+                Expression.Call(receiver, typeof(IReceiver).GetMethod(nameof(IReceiver.Implemented))!),
                 Expression.Call(receiver, nameof(Receiver.Generic), new[] { typeof(int) }),
                 // too many arguments for a delegate, so invoked through reflection
-                Expression.Call(receiver, typeof(Receiver).GetMethod(nameof(Receiver.Last)), Enumerable.Repeat(value, 17)),
+                Expression.Call(receiver, typeof(Receiver).GetMethod(nameof(Receiver.Last))!, Enumerable.Repeat(value, 17)),
             }) {
                 AssertInterpretedMatchesCompiled(Expression.Lambda(body, receiver), [[null], [new Receiver()]]);
             }
@@ -928,8 +928,8 @@ namespace Microsoft.Dynamic.Test {
             var arguments = indices.Concat(new[] { Expression.Constant(1) }).ToArray();
 
             if (rank > 1) {
-                AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Call(array, type.GetMethod("Get"), indices), array), [[null]]);
-                AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Call(array, type.GetMethod("Set"), arguments), array), [[null]]);
+                AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Call(array, type.GetMethod("Get")!, indices), array), [[null]]); // every array type has Get and Set
+                AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Call(array, type.GetMethod("Set")!, arguments), array), [[null]]);
             }
             AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.ArrayAccess(array, indices), array), [[null]]);
         }
@@ -939,7 +939,7 @@ namespace Microsoft.Dynamic.Test {
             // the arguments are evaluated before the null instance is detected
             var receiver = Expression.Parameter(typeof(Receiver), "receiver");
             var log = Expression.Parameter(typeof(int[]), "log");
-            var lambda = Expression.Lambda<Action<Receiver, int[]>>(
+            var lambda = Expression.Lambda<Action<Receiver?, int[]>>(
                 Expression.Call(receiver, nameof(Receiver.Ignore), null, Expression.Assign(Expression.ArrayAccess(log, Expression.Constant(0)), Expression.Constant(1))),
                 receiver, log
             );
@@ -957,17 +957,17 @@ namespace Microsoft.Dynamic.Test {
         [TestCase(typeof(int), 42)]
         [TestCase(typeof(DayOfWeek), DayOfWeek.Friday)]
         [TestCase(typeof(Named), null)]
-        public void ObjectMethodOnNullableTest(Type type, object value) {
+        public void ObjectMethodOnNullableTest(Type type, object? value) {
             var x = Expression.Parameter(typeof(Nullable<>).MakeGenericType(type), "x");
             var other = Expression.Parameter(typeof(object), "other");
             value ??= Activator.CreateInstance(type);
 
             foreach (Type declaringType in new[] { typeof(object), typeof(ValueType) }) {
                 foreach (Expression call in new Expression[] {
-                    Expression.Call(x, declaringType.GetMethod(nameof(ToString), Type.EmptyTypes)),
-                    Expression.Call(x, declaringType.GetMethod(nameof(GetHashCode), Type.EmptyTypes)),
-                    Expression.Call(x, declaringType.GetMethod(nameof(Equals), new[] { typeof(object) }), other),
-                    Expression.Call(x, typeof(object).GetMethod(nameof(GetType))),
+                    Expression.Call(x, declaringType.GetMethod(nameof(ToString), Type.EmptyTypes)!),
+                    Expression.Call(x, declaringType.GetMethod(nameof(GetHashCode), Type.EmptyTypes)!),
+                    Expression.Call(x, declaringType.GetMethod(nameof(Equals), new[] { typeof(object) })!, other),
+                    Expression.Call(x, typeof(object).GetMethod(nameof(GetType))!),
                 }) {
                     var lambda = Expression.Lambda(Expression.Convert(call, typeof(object)), x, other);
                     AssertInterpretedMatchesCompiled(lambda, Pairs([null, value], [null, value, "other"]));
@@ -1012,7 +1012,7 @@ namespace Microsoft.Dynamic.Test {
         public void NewArrayBoundsTest(Type boundType) {
             // the bounds can be of any integer type, nullable or not
             Type underlyingType = Nullable.GetUnderlyingType(boundType) ?? boundType;
-            var argSets = new List<object[]>();
+            var argSets = new List<object?[]>();
             foreach (long value in new[] { 0, 3, -1, int.MaxValue + 1L }) {
                 try {
                     argSets.Add([Convert.ChangeType(value, underlyingType)]);
@@ -1039,7 +1039,7 @@ namespace Microsoft.Dynamic.Test {
         private class AddInt32Binder : BinaryOperationBinder {
             public AddInt32Binder() : base(ExpressionType.Add) { }
 
-            public override DynamicMetaObject FallbackBinaryOperation(DynamicMetaObject target, DynamicMetaObject arg, DynamicMetaObject errorSuggestion) {
+            public override DynamicMetaObject FallbackBinaryOperation(DynamicMetaObject target, DynamicMetaObject arg, DynamicMetaObject? errorSuggestion) {
                 return new DynamicMetaObject(
                     Expression.Convert(Expression.Add(Expression.Convert(target.Expression, typeof(int)), Expression.Convert(arg.Expression, typeof(int))), typeof(object)),
                     BindingRestrictions.GetTypeRestriction(target.Expression, typeof(int)).Merge(BindingRestrictions.GetTypeRestriction(arg.Expression, typeof(int))));
@@ -1057,9 +1057,10 @@ namespace Microsoft.Dynamic.Test {
             if (type == typeof(float)) return [0f, 1f, 2.5f, -7f, float.MaxValue, float.NaN];
             if (type == typeof(double)) return [0d, 1d, 2.5d, -7d, double.MaxValue, double.NaN];
 
+            // the remaining primitive types are integers, which all have these constants
             var values = new List<object> {
-                type.GetField("MinValue").GetValue(null),
-                type.GetField("MaxValue").GetValue(null),
+                type.GetField("MinValue")!.GetValue(null)!,
+                type.GetField("MaxValue")!.GetValue(null)!,
             };
             foreach (var value in new[] { 0, 1, 2, 7, -1, -3 }) {
                 try {
@@ -1069,18 +1070,18 @@ namespace Microsoft.Dynamic.Test {
             return values.ToArray();
         }
 
-        private static object InvokeOrException(Delegate d, object[] args) {
+        private static object? InvokeOrException(Delegate d, object?[] args) {
             try {
                 return d.DynamicInvoke(args);
             } catch (TargetInvocationException ex) {
-                return ex.InnerException.GetType();
+                return ex.InnerException!.GetType(); // the exception thrown by the delegate
             } catch (ArithmeticException ex) {
                 // Mono doesn't wrap arithmetic exceptions thrown by dynamic methods
                 return ex.GetType();
             }
         }
 
-        private static void AssertInterpretedMatchesCompiled(LambdaExpression lambda, IEnumerable<object[]> argSets) {
+        private static void AssertInterpretedMatchesCompiled(LambdaExpression lambda, IEnumerable<object?[]> argSets) {
             // never switch to the compiled lambda
             var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda, int.MaxValue);
             var compiled = lambda.Compile();
@@ -1092,7 +1093,7 @@ namespace Microsoft.Dynamic.Test {
             }
         }
 
-        private static IEnumerable<object[]> Pairs(object[] left, object[] right) {
+        private static IEnumerable<object?[]> Pairs(object?[] left, object?[] right) {
             foreach (var l in left) {
                 foreach (var r in right) {
                     yield return [l, r];
@@ -1113,7 +1114,7 @@ namespace Microsoft.Dynamic.Test {
                 var paramType = nullable ? typeof(Nullable<>).MakeGenericType(type) : type;
                 var x = Expression.Parameter(paramType, "x");
                 var y = Expression.Parameter(paramType, "y");
-                object[] values = nullable ? [null, .. SampleValues(type)] : SampleValues(type);
+                object?[] values = nullable ? [null, .. SampleValues(type)] : [.. SampleValues(type)];
 
                 BinaryExpression body;
                 try {
@@ -1138,7 +1139,7 @@ namespace Microsoft.Dynamic.Test {
         public void NullableEnumEqualityTest([Values(ExpressionType.Equal, ExpressionType.NotEqual)] ExpressionType nodeType, [Values] bool liftToNull) {
             var x = Expression.Parameter(typeof(TestEnum?), "x");
             var y = Expression.Parameter(typeof(TestEnum?), "y");
-            object[] values = [null, TestEnum.A, TestEnum.B];
+            object?[] values = [null, TestEnum.A, TestEnum.B];
 
             AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.MakeBinary(nodeType, x, y, liftToNull, null), x, y), Pairs(values, values));
         }
@@ -1146,7 +1147,7 @@ namespace Microsoft.Dynamic.Test {
         [Test]
         public void NullComparisonTest() {
             var x = Expression.Parameter(typeof(int?), "x");
-            object[][] argSets = [[null], [1]];
+            object?[][] argSets = [[null], [1]];
 
             AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.Equal(x, Expression.Constant(null)), x), argSets);
             AssertInterpretedMatchesCompiled(Expression.Lambda(Expression.NotEqual(Expression.Constant(null), x), x), argSets);
@@ -1186,12 +1187,12 @@ namespace Microsoft.Dynamic.Test {
 
                 UnaryExpression body;
                 try {
-                    body = Expression.MakeUnary(nodeType, x, null);
+                    body = Expression.MakeUnary(nodeType, x, null!); // null is valid when there is no conversion, despite the annotation
                 } catch (InvalidOperationException) {
                     continue; // operator not defined for this type
                 }
 
-                object[] values = nullable ? [null, .. SampleValues(type)] : SampleValues(type);
+                object?[] values = nullable ? [null, .. SampleValues(type)] : [.. SampleValues(type)];
                 AssertInterpretedMatchesCompiled(Expression.Lambda(body, x), values.Select(v => new[] { v }));
                 tested++;
             }
@@ -1284,7 +1285,7 @@ namespace Microsoft.Dynamic.Test {
             // arguments passed by reference and methods of value types can't be interpreted
             var i = Expression.Variable(typeof(int), "i");
             var date = Expression.Variable(typeof(DateTime), "date");
-            var addTen = Expression.Call(typeof(InterpreterTest).GetMethod(nameof(AddTen)), i);
+            var addTen = Expression.Call(typeof(InterpreterTest).GetMethod(nameof(AddTen))!, i);
             var parse = Expression.Call(typeof(int), nameof(int.TryParse), null, Expression.Constant("7"), i);
             var nextYear = Expression.Call(date, nameof(DateTime.AddYears), null, Expression.Constant(1));
             var local = Expression.Lambda<Func<int>>(Expression.Block(new[] { i }, addTen, i));
@@ -1342,8 +1343,9 @@ namespace Microsoft.Dynamic.Test {
 
             // with a threshold of 1, the nested lambda is compiled synchronously at its second call
             Func<object> nested = Scripting.Generation.CompilerHelpers.LightCompile(lambda, 1)("value");
+            var nestedLambda = nested.Target as Scripting.Interpreter.LightLambda ?? throw new InvalidOperationException("the nested lambda is not interpreted");
             bool compiled = false;
-            ((Scripting.Interpreter.LightLambda)nested.Target).Compile += (_, _) => compiled = true;
+            nestedLambda.Compile += (_, _) => compiled = true;
 
             for (int i = 0; i < 3; i++) {
                 Assert.That(nested(), Is.EqualTo("value"));
@@ -1362,12 +1364,12 @@ namespace Microsoft.Dynamic.Test {
         public static void ThrowFromHelper(string message) => throw new InvalidOperationException(message);
 
         private static Expression Throw<T>(string message) where T : Exception {
-            return Expression.Throw(Expression.New(typeof(T).GetConstructor([typeof(string)]), Expression.Constant(message)));
+            return Expression.Throw(Expression.New(typeof(T).GetConstructor([typeof(string)])!, Expression.Constant(message))); // all the exceptions thrown here have it
         }
 
         private static Expression Append(ParameterExpression log, Expression value) {
             return Expression.Block(typeof(void),
-                Expression.Assign(log, Expression.Call(typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)]), log, value))
+                Expression.Assign(log, Expression.Call(typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])!, log, value))
             );
         }
 
@@ -1451,7 +1453,7 @@ namespace Microsoft.Dynamic.Test {
                     Expression.IfThen(Expression.Equal(i, Expression.Constant(3)), Expression.Break(done)),
                     Expression.TryCatch(
                         Expression.Throw(Expression.New(
-                            typeof(Exception).GetConstructor(new[] { typeof(string) }),
+                            typeof(Exception).GetConstructor(new[] { typeof(string) })!,
                             Expression.Call(i, nameof(int.ToString), null))),
                         Expression.Catch(ex, Expression.Call(messages, nameof(List<Func<string>>.Add), null,
                             Expression.Lambda<Func<string>>(Expression.Property(ex, nameof(Exception.Message)))))
@@ -1479,8 +1481,8 @@ namespace Microsoft.Dynamic.Test {
         private static Expression RecordStackDepth(List<int> depths) {
             return Expression.Call(
                 Expression.Constant(depths),
-                typeof(List<int>).GetMethod(nameof(List<int>.Add)),
-                Expression.Call(typeof(InterpreterTest).GetMethod(nameof(StackDepth)))
+                typeof(List<int>).GetMethod(nameof(List<int>.Add))!,
+                Expression.Call(typeof(InterpreterTest).GetMethod(nameof(StackDepth))!)
             );
         }
 
@@ -1758,7 +1760,7 @@ namespace Microsoft.Dynamic.Test {
             var lambda = Expression.Lambda<Action>(CatchAndRethrow(Expression.Invoke(Expression.Lambda<Action>(
                 Expression.TryFinally(
                     Expression.Invoke(Expression.Lambda<Action>(
-                        Expression.Call(typeof(InterpreterTest).GetMethod(nameof(ThrowFromHelper)), Expression.Constant("A"))
+                        Expression.Call(typeof(InterpreterTest).GetMethod(nameof(ThrowFromHelper))!, Expression.Constant("A"))
                     )),
                     Expression.Empty()
                 )
@@ -1766,7 +1768,7 @@ namespace Microsoft.Dynamic.Test {
             var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda, int.MaxValue);
 
             var exception = Assert.Throws<InvalidOperationException>(() => interpreted());
-            Assert.That(exception.StackTrace, Does.Contain(nameof(ThrowFromHelper)));
+            Assert.That(exception?.StackTrace, Does.Contain(nameof(ThrowFromHelper)));
         }
 
 #if NETFRAMEWORK
@@ -1788,10 +1790,10 @@ namespace Microsoft.Dynamic.Test {
             );
         }
 
-        private static string RunAndAbort(Expression<Func<string>> lambda, ManualResetEventSlim started) {
+        private static string? RunAndAbort(Expression<Func<string>> lambda, ManualResetEventSlim started) {
             var interpreted = Scripting.Generation.CompilerHelpers.LightCompile(lambda, int.MaxValue);
 
-            string result = null;
+            string? result = null;
             var thread = new Thread(() => result = interpreted());
             thread.Start();
             started.Wait();

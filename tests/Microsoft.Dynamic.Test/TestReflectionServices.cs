@@ -194,7 +194,7 @@ namespace Microsoft.Dynamic.Test {
 
             var actual = new Dictionary<string, int>();
             foreach (MethodInfo method in methods) {
-                var name = $"{method.DeclaringType.Name}.{method.Name}";
+                var name = $"{method.DeclaringType!.Name}.{method.Name}"; // extension methods are always declared on a type
                 if (!actual.TryGetValue(name, out int count)) {
                     count = 0;
                 }

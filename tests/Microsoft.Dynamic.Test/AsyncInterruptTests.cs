@@ -23,7 +23,7 @@ namespace Microsoft.Dynamic.Test {
 
         private static Expression Call(Action action) => Expression.Invoke(Expression.Constant(action));
 
-        private static Expression Value(object value) => Expression.Constant(value, typeof(object));
+        private static Expression Value(object? value) => Expression.Constant(value, typeof(object));
 
         private static Expression CatchInvalidOperation(Expression body, Expression handler)
             => Expression.TryCatch(body, Expression.Catch(typeof(InvalidOperationException), handler));
