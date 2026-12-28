@@ -1319,6 +1319,51 @@ namespace Microsoft.Dynamic.Test {
             Assert.That(createIntermediate().Target, Is.Not.InstanceOf<Scripting.Interpreter.LightLambda>());
         }
 
+        public sealed class Label {
+            public Label(double value) { Value = value; }
+            public double Value { get; }
+            public override bool Equals(object obj) => obj is Label other && other.Value == Value;
+            public override int GetHashCode() => Value.GetHashCode();
+        }
+
+        public struct Celsius {
+            public double Degrees;
+
+            public static implicit operator double(Celsius value) => value.Degrees;
+            public static explicit operator Celsius(double value) => new Celsius { Degrees = value };
+            // a method which returns null for an operand which has a value
+            public static explicit operator Label(Celsius value) => value.Degrees < 0 ? null : new Label(value.Degrees);
+        }
+
+        [Test]
+        public void LiftedConversionTest([Values(ExpressionType.Convert, ExpressionType.ConvertChecked)] ExpressionType kind) {
+            // the conversion of a null operand is null, or has no value to convert if the result isn't a T?
+            var celsius = Expression.Parameter(typeof(Celsius?), "celsius");
+            var degrees = Expression.Parameter(typeof(double?), "degrees");
+
+            foreach (Type type in new[] { typeof(double), typeof(double?), typeof(Label) }) {
+                var conversion = Expression.Convert(Expression.MakeUnary(kind, celsius, type), typeof(object));
+                AssertInterpretedMatchesCompiled(Expression.Lambda(conversion, celsius), [[null], [new Celsius { Degrees = 21.5 }], [new Celsius { Degrees = -1 }]]);
+            }
+
+            foreach (Type type in new[] { typeof(Celsius), typeof(Celsius?) }) {
+                var conversion = Expression.Convert(Expression.MakeUnary(kind, degrees, type), typeof(object));
+                AssertInterpretedMatchesCompiled(Expression.Lambda(conversion, degrees), [[null], [21.5]]);
+            }
+
+            // the user-defined conversions of decimal
+            var number = Expression.Parameter(typeof(int?), "number");
+            var money = Expression.Parameter(typeof(decimal?), "money");
+            foreach (Type type in new[] { typeof(decimal), typeof(decimal?) }) {
+                var conversion = Expression.Convert(Expression.MakeUnary(kind, number, type), typeof(object));
+                AssertInterpretedMatchesCompiled(Expression.Lambda(conversion, number), [[null], [7]]);
+            }
+            foreach (Type type in new[] { typeof(int), typeof(int?) }) {
+                var conversion = Expression.Convert(Expression.MakeUnary(kind, money, type), typeof(object));
+                AssertInterpretedMatchesCompiled(Expression.Lambda(conversion, money), [[null], [7.25m]]);
+            }
+        }
+
         private sealed class IdentityBinder : CallSiteBinder {
             public override Expression Bind(object[] args, System.Collections.ObjectModel.ReadOnlyCollection<ParameterExpression> parameters, LabelTarget returnLabel)
                 => Expression.Return(returnLabel, parameters[0]);
